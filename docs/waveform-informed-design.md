@@ -48,6 +48,29 @@ turns, missing data, extrapolation flags) and `data.measurement_requests` (see `
 `export_state=True` with a caller-supplied `created_at` adds the AIPE-Core Engineering State 0.1.0 of the selected
 design whose analytical evidence lists the waveform source evidence (file path, SHA-256 artifact) as an input.
 
+## Input from an AIPE-Core Component Stress document
+
+`waveforms={"kind": "component_stress", "path": "<component-stress.json>"}` (or `"document": {...}`) designs a
+two-winding magnetic slot of an AIPE-Core 0.2 Component Stress document. `slot` names the magnetic slot; without it
+the only transformer slot is used. What is taken from the contract, unchanged:
+
+| Design input | From the contract |
+| --- | --- |
+| frequency | `1 / period` of the magnetic stress record (the request frequency must agree) |
+| primary and secondary current | `winding_currents` of the reference winding and of the other winding, piecewise linear over the period |
+| flux linkage | `flux_linkage` (zero mean, V s, of the reference winding) |
+| turns ratio | `relative_turns` of the two windings (`turns_ratio_target` must agree within its tolerance) |
+| total series inductance | `series_inductance_total` of the request, else the slot's `leakage_inductance`, else unknown |
+| assumptions | the provenance of the record: method, fidelity, producer and every stated assumption |
+
+The file's SHA-256 and the document id, topology and slot are recorded in `data.excitation.source`. For the
+10 kW DAB example of AIPE-Core the design is identical to the `kind="sps"` request (same candidates, losses equal to
+six digits); `tests/engineering/test_component_stress_input.py` checks this.
+
+Not covered yet: inductor slots (one winding) are refused with that reason; a stated DC bias current is reported
+but not added to the saturation check; a Component Stress *set* (several operating points with weights) is not
+read, one document is designed at a time.
+
 ## Executed example: 10 kW DAB, 800 V : 400 V, 100 kHz, SPS, phi = 22.5 deg, L_total = 35 uH
 
 Source: `runs/dab-l1-nominal-ic/waveforms.h5` (ngspice level-1 run, 24 cycles; window 200-240 us; last period

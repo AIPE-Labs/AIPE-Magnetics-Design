@@ -32,8 +32,10 @@ Everything is analytical; nothing here is a measurement. Limitations are listed 
 
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -148,9 +150,99 @@ def _triangle(peak_to_peak: float, unit: str, label: str) -> PiecewiseLinear:
     return PiecewiseLinear(points=((0.0, -0.5 * peak_to_peak), (0.5, 0.5 * peak_to_peak), (1.0, -0.5 * peak_to_peak)), unit=unit, label=label)
 
 
+def _periodic(wave: Any, period: float, unit: str, label: str) -> PiecewiseLinear:
+    """A Core ``Waveform`` (time in s over one repetition period) as the periodic piecewise-linear form used here."""
+    times = [float(x) / period for x in wave.time]
+    values = [float(x) for x in wave.values]
+    if abs(times[0]) > 1e-9 or abs(times[-1] - 1.0) > 1e-9:
+        raise InvalidInputError(f"{label}: the waveform must cover the whole repetition period (0 .. {period:g} s)")
+    times[0], times[-1] = 0.0, 1.0
+    if getattr(wave, "unit", unit) != unit:
+        raise InvalidInputError(f"{label}: unit {wave.unit!r} where {unit!r} is required")
+    return PiecewiseLinear.from_lists(times, values, unit=unit, label=label)
+
+
+def excitation_from_component_stress(request: WaveformInformedTransformerRequest) -> TransformerExcitation:
+    """Excitation of a two-winding magnetic slot of an AIPE-Core Component Stress document.
+
+    The contract gives, per magnetic slot, the winding currents and a zero-mean flux linkage of the reference winding
+    over the full repetition period, the DC bias current and the provenance of the waveforms. Nothing is recomputed:
+    the currents and the flux linkage are used as given.
+    """
+    import aipe_core
+    src = request.waveforms
+    if src.path is not None:
+        from aipe_magnetics_database.common.jsonio import sha256_file
+        document = aipe_core.load_component_stress(src.path)
+        origin: dict[str, Any] = {"path": str(src.path), "sha256": sha256_file(src.path), "uri": Path(src.path).resolve().as_uri()}
+    else:
+        problems = aipe_core.validate_component_stress(src.document)
+        if problems:
+            raise InvalidInputError("the Component Stress document does not conform to AIPE-Core: " + "; ".join(problems[:5]))
+        document = aipe_core.ComponentStress.from_dict(src.document)
+        origin = {"document": "in-memory"}
+    slots = list(document.magnetic_slots)
+    if src.slot is not None:
+        chosen = [s for s in slots if s.id == src.slot]
+        if not chosen:
+            raise DataNotFoundError(f"magnetic slot {src.slot!r} is not in the document (slots: {', '.join(s.id for s in slots) or 'none'})")
+    else:
+        chosen = [s for s in slots if s.kind == "transformer"]
+        if len(chosen) != 1:
+            raise InvalidInputError(f"the document has {len(chosen)} transformer slots; name one with waveforms.slot "
+                                    f"(magnetic slots: {', '.join(f'{s.id} ({s.kind})' for s in slots) or 'none'})")
+    slot = chosen[0]
+    if len(slot.windings) != 2:
+        raise InvalidInputError(f"slot {slot.id} has {len(slot.windings)} winding(s); the transformer design needs exactly two "
+                                "(inductor slots are not designed by this capability yet)")
+    stress = document.magnetic_classes[slot.symmetry_class]
+    period = float(stress.period)
+    frequency = 1.0 / period
+    if abs(frequency / request.frequency.value - 1.0) > 1e-6:
+        raise InvalidInputError(f"request frequency {request.frequency.value:g} Hz differs from the repetition frequency of the stress record "
+                                f"({frequency:g} Hz = 1 / period)")
+    by_id = {w.id: w for w in slot.windings}
+    primary = by_id.get(stress.reference_winding) or slot.windings[0]
+    secondary = next(w for w in slot.windings if w.id != primary.id)
+    if not primary.relative_turns or not secondary.relative_turns:
+        raise InvalidInputError(f"slot {slot.id}: relative_turns of both windings are required for a transformer")
+    ratio = float(primary.relative_turns) / float(secondary.relative_turns)
+    if abs(ratio / request.turns_ratio_target - 1.0) > request.turns_ratio_tolerance + 1e-9:
+        raise InvalidInputError(f"turns_ratio_target {request.turns_ratio_target:g} differs from the slot's turns ratio {ratio:g} "
+                                f"({primary.id} : {secondary.id})")
+    i_p = _periodic(stress.winding_currents[primary.id], period, "A", f"current of {primary.id}")
+    i_s = _periodic(stress.winding_currents[secondary.id], period, "A", f"current of {secondary.id}")
+    lam = _periodic(stress.flux_linkage, period, "V*s", f"flux linkage of {primary.id}")
+    warnings: list[tuple[str, str]] = []
+    bias = float(stress.dc_bias_current or 0.0)
+    if abs(bias) > 1e-12:
+        warnings.append(("dc_bias", f"The stress record states a DC bias current of {bias:g} A. The transformer design does not add the "
+                         "resulting DC flux to the saturation check and iGSE ignores it."))
+    provenance = stress.provenance
+    assumptions = [("component_stress_source", f"Winding currents and flux linkage of slot {slot.id} are taken as given from the Component Stress "
+                    f"document {document.id} (topology {document.topology}; method {provenance.method}, fidelity {provenance.fidelity}; produced by "
+                    f"{provenance.producer_id} {provenance.producer_version}).", "user_input")]
+    assumptions.extend((f"component_stress_{index + 1}", str(text), "model_assumption") for index, text in enumerate(provenance.assumptions or ()))
+    total = request.series_inductance_total.value if request.series_inductance_total is not None else (
+        float(slot.leakage_inductance) if slot.leakage_inductance is not None else None)
+    basis = None if total is None else ("request" if request.series_inductance_total is not None else "slot leakage_inductance")
+    return TransformerExcitation(
+        frequency=frequency, primary_current=i_p, secondary_current=i_s, flux_linkage=lam, primary_voltage=None, magnetising_current=None,
+        basis="component_stress", secondary_basis="component_stress", flux_basis="component_stress_flux_linkage",
+        source={"kind": "component_stress", "document_id": document.id, "topology": document.topology, "slot": slot.id,
+                "slot_description": slot.description, "windings": {"primary": primary.id, "secondary": secondary.id},
+                "dc_bias_current_A": bias, "provenance": {"method": provenance.method, "fidelity": provenance.fidelity,
+                                                           "producer_id": provenance.producer_id, "producer_version": provenance.producer_version},
+                **origin},
+        period_detection=None, steady_state={"cycles": 1, "note": "one repetition period as given by the contract"},
+        series_inductance_total=total, series_inductance_basis=basis, warnings=warnings, assumptions=assumptions)
+
+
 def build_excitation(request: WaveformInformedTransformerRequest) -> TransformerExcitation:
     """Load (or synthesise) the waveforms named by the request and reduce them to one steady-state period."""
     src = request.waveforms
+    if src.kind == "component_stress":
+        return excitation_from_component_stress(request)
     f = request.frequency.value
     n_target = request.turns_ratio_target
     warnings: list[tuple[str, str]] = []
@@ -1340,7 +1432,7 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
                          status="estimated", note=best["thermal"]["method"])
         result.add_value("hotspot_winding", "Winding hot-spot temperature estimate", Quantity(value=best["thermal"]["hotspot_winding_K"], unit="K"), status="estimated")
         result.add_value("hotspot_core", "Core hot-spot temperature estimate", Quantity(value=best["thermal"]["hotspot_core_K"], unit="K"), status="estimated")
-    status_i = "specified" if excitation.basis == "imported" else "assumed"
+    status_i = "specified" if excitation.basis in ("imported", "component_stress") else "assumed"
     result.add_value("current_rms_primary", "Primary RMS current (from the waveform)", Quantity(value=i1, unit="A"), status=status_i, note=excitation.basis)
     result.add_value("current_rms_secondary", "Secondary RMS current (from the waveform)", Quantity(value=i2, unit="A"), status=status_i, note=excitation.secondary_basis)
     if best.get("mass_kg") is not None:

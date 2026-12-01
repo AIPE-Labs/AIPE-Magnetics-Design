@@ -481,11 +481,12 @@ class SPSWaveformSpec(_Spec):
 
 
 class WaveformSourceSpec(_Spec):
-    """Where the transformer waveforms come from: a sampled file / document or the analytical SPS model."""
+    """Where the transformer waveforms come from: an AIPE-Core Component Stress document, a sampled file / document or the SPS model."""
 
-    kind: Literal["hdf5", "csv", "json", "sps"]
-    path: str | None = Field(default=None, description="hdf5 / csv / json: file path")
-    document: dict[str, Any] | None = Field(default=None, description="json: in-memory document instead of a file")
+    kind: Literal["hdf5", "csv", "json", "sps", "component_stress"]
+    path: str | None = Field(default=None, description="hdf5 / csv / json / component_stress: file path")
+    document: dict[str, Any] | None = Field(default=None, description="json / component_stress: in-memory document instead of a file")
+    slot: str | None = Field(default=None, description="component_stress: id of the magnetic slot to design (default: the only transformer slot)")
     channels: WaveformChannelMap | None = Field(default=None, description="hdf5 / csv / json: role -> channel name")
     units: dict[str, str] | None = Field(default=None, description="csv: unit per column (required for every mapped column)")
     time_column: str | None = Field(default=None, description="csv: header of the time column")
@@ -501,6 +502,10 @@ class WaveformSourceSpec(_Spec):
         if self.kind == "sps":
             if self.sps is None:
                 raise ValueError("kind 'sps' needs the 'sps' parameters")
+            return self
+        if self.kind == "component_stress":
+            if (self.path is None) == (self.document is None):
+                raise ValueError("kind 'component_stress' needs exactly one of path or document (an AIPE-Core Component Stress document)")
             return self
         if self.channels is None:
             raise ValueError(f"kind {self.kind!r} needs 'channels' (role -> channel name)")

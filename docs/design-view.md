@@ -6,7 +6,7 @@ AIPE-Magnetics-Database design view can serve (Database 0.4 and later) instead o
 same numbers as before.
 
 This page says what is read, what is computed here, which rules the search follows, and what is not validated.
-The numbers below were produced against Database `main` before its 0.4.0 tag.
+The numbers below were produced with AIPE-Magnetics-Database v0.4.0.
 
 ## What is read and what is computed
 

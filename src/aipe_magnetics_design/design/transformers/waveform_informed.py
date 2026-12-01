@@ -1222,7 +1222,9 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
         result.data["search"] = {"data_source": "design_view", "materials_listed": len(materials), "materials_evaluable": len(evaluable),
                                  "core_shapes_with_parameters": len(cores), "core_families": list(request.core_families), "screening": screening}
         result.assume("screening", f"{screening['pairs_offered']} material / core pairs were ranked by a screening estimate ({screening['method']}); "
-                      f"the best {screening['pairs_kept']} were evaluated in detail. A pair outside that set was not evaluated in detail.",
+                      f"the best {screening['pairs_kept']} were evaluated in detail; {screening['pairs_not_evaluated_in_detail']} pair(s) that fit "
+                      "the window were not evaluated in detail"
+                      + (" (the search was truncated by screen_keep)." if screening["cut_by_screen_keep"] else " (their estimate is outside the margin)."),
                       "engineering_judgement", ["selected"])
     else:
         result.data["search"] = {"data_source": "catalogue", "materials_listed": len(materials), "materials_evaluable": len(evaluable),
@@ -1612,7 +1614,8 @@ def screen_pairs(request: WaveformInformedTransformerRequest, excitation: Transf
     within = [item for item in ranked if item[0] <= limit]
     kept = within[: request.screen_keep]
     return {"pairs_offered": offered, "pairs_dropped": dropped, "pairs_estimated": len(ranked), "pairs_within_margin": len(within),
-            "pairs_kept": len(kept), "margin": SCREEN_MARGIN, "cut_by_screen_keep": len(within) > len(kept),
+            "pairs_kept": len(kept), "pairs_not_evaluated_in_detail": len(ranked) - len(kept), "margin": SCREEN_MARGIN,
+            "cut_by_screen_keep": len(within) > len(kept),
             "kept": [row for _total, _m, _c, row in kept], "selected": {(m, c) for _t, m, c, _r in kept},
             "method": "lowest sum of core loss and DC copper loss over the explored turn counts; bare copper must fit the window; pairs whose "
                       f"estimate is within a factor {SCREEN_MARGIN:g} of the best estimate are kept (the estimate's measured error band), at most screen_keep"}

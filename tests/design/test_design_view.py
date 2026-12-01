@@ -88,6 +88,11 @@ def test_whole_view_search_counts_what_it_searched():
     screening = search["screening"]
     assert screening["pairs_offered"] > 100 and screening["pairs_kept"] == len(screening["kept"]) == screening["pairs_within_margin"]
     assert screening["cut_by_screen_keep"] is False and 1 < screening["margin"] < 2
+    assert screening["pairs_not_evaluated_in_detail"] == screening["pairs_estimated"] - screening["pairs_kept"]
+    truncated = api.design_transformer_from_waveforms(**DAB, data_source="design_view", screen_keep=3)
+    cut = truncated.data["search"]["screening"]
+    assert cut["cut_by_screen_keep"] is True and cut["pairs_kept"] == 3 and cut["pairs_not_evaluated_in_detail"] == cut["pairs_estimated"] - 3
+    assert "truncated by screen_keep" in next(a.statement for a in truncated.assumptions if a.id == "screening")
     best_estimate = screening["kept"][0]["estimate_W"]
     assert all(row["estimate_W"] <= best_estimate * screening["margin"] * (1 + 1e-9) for row in screening["kept"])
     # the estimate is a lower bound within its stated band for every pair that has a feasible detailed design

@@ -28,7 +28,7 @@ Skills: `magnetic-material-analysis`, `inductor-design`, `transformer-design`,
 ```sh
 python -m pip install "aipe-magnetics-database @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Database.git@v0.3.0"
 python -m pip install "aipe-core[validation] @ git+https://github.com/AIPE-Labs/AIPE-Core.git@v0.2.0"
-python -m pip install "aipe-magnetics-design[mcp] @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Design.git@v0.4.0"
+python -m pip install "aipe-magnetics-design[mcp] @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Design.git@v0.4.1"
 # or from a checkout:
 python -m pip install -e ".[mcp]"
 python -m aipe_magnetics_design.mcp.server --self-test   # prints the tool list and exits 0

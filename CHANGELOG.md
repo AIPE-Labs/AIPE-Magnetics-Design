@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.1 — 2026-12-01
+
+### Added
+
+- **Component Stress input.** `design_transformer_from_waveforms` accepts
+  `waveforms={"kind": "component_stress", "path": ...}` (or `"document": {...}`, optional `"slot"`): a two-winding
+  magnetic slot of an AIPE-Core 0.2 Component Stress document. Winding currents, flux linkage, turns ratio and the
+  provenance of the waveforms are taken from the contract unchanged; the file's SHA-256, document id, topology and
+  slot are recorded in the result. For AIPE-Core's 10 kW DAB example the design equals the `kind="sps"` request
+  (same candidates, losses equal to six digits). See docs/waveform-informed-design.md.
+- `tools/bump_version.py` sets the version everywhere it is written.
+
+### Not covered yet
+
+- Inductor slots (one winding) are refused with that reason. A stated DC bias current is reported but not added
+  to the saturation check. Component Stress sets (several operating points) are not read.
+
 ## 0.4.0 — 2026-12-01
 
 Structure release. No design, loss or verification number changes; `demo dab-10kw` gives the same

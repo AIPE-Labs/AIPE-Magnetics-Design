@@ -86,7 +86,7 @@ def test_whole_view_search_counts_what_it_searched():
     search = r.data["search"]
     assert search["materials_listed"] >= 90 and search["materials_evaluable"] >= 60
     screening = search["screening"]
-    assert screening["pairs_offered"] > 100 and screening["pairs_kept"] == 12 == len(screening["kept"])
+    assert screening["pairs_offered"] > 100 and screening["pairs_kept"] == min(30, screening["pairs_estimated"]) == len(screening["kept"])
     assert screening["pairs_offered"] == screening["pairs_estimated"] + sum(screening["pairs_dropped"].values())
     assert r.data["candidate_counts"]["feasible"] > 0
 

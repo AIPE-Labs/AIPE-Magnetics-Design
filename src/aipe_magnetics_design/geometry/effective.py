@@ -16,6 +16,11 @@ Implemented shapes (:data:`IMPLEMENTED_FAMILIES`):
     width, half height, depth, half window height, window width over both windows, centre-leg width). Five
     sections: outer legs, back plates, centre leg, and the two kinds of corner (mean path a quarter circle, area the
     mean of the adjoining sections), as in IEC 60205 for E cores.
+``etd`` - a pair of ETD cores: round centre leg of diameter F, outer legs bounded inside by a circle of diameter E
+    and outside by the width A, depth C. Same five sections as the E core with the outer-leg area taken from that
+    outline and the centre-leg area ``pi F^2 / 4``. Checked on one core (ETD 59/31/22).
+``u`` - a pair of U cores (A width, B height of one U, C depth, D window height of one U, E window width): legs,
+    back plates and four corners. Checked on one core (U 93/76/30).
 ``t`` - a toroid of rectangular cross-section (A outer diameter, B inner diameter, C height), closed form of
     IEC 60205 for ring cores.
 
@@ -38,10 +43,11 @@ from typing import Any, Callable, Mapping
 from aipe_magnetics_database.common.errors import DataNotFoundError, InvalidInputError
 
 METHOD = "IEC 60205 section method (sharp corners; radii, chamfers and slots ignored)"
-IMPLEMENTED_FAMILIES = ("e", "t")
+IMPLEMENTED_FAMILIES = ("e", "etd", "u", "t")
 TOLERANCE_RULES = ("midpoint", "minimum", "maximum")
 E_LETTERS = ("A", "B", "C", "D", "E", "F")
 T_LETTERS = ("A", "B", "C")
+U_LETTERS = ("A", "B", "C", "D", "E")
 
 
 @dataclass(frozen=True)
@@ -95,6 +101,50 @@ def e_core(dimensions: Mapping[str, float]) -> EffectiveParameters:
     return _from_sections(sections, "e")
 
 
+def etd_core(dimensions: Mapping[str, float]) -> EffectiveParameters:
+    """Pair of ETD cores; A, B, C, D, E, F in metres (B and D per half, E the inner diameter of the outer legs, F the centre-leg diameter)."""
+    try:
+        a, b, c, d, e, f = (float(dimensions[k]) for k in E_LETTERS)
+    except KeyError as error:
+        raise DataNotFoundError(f"ETD-core dimension {error.args[0]} is missing; A, B, C, D, E, F are required") from None
+    if not (a > e > f > 0 and b > d > 0 and 0 < c < e):
+        raise InvalidInputError(f"ETD-core dimensions are inconsistent (need A > E > F > 0, B > D > 0, 0 < C < E): {dict(dimensions)}")
+    back = b - d
+    # one outer leg: the strip between the circle of diameter E and the outer face at A/2, over the depth C
+    leg = 0.5 * a * c - (0.5 * c * math.sqrt((0.5 * e) ** 2 - (0.5 * c) ** 2) + (0.5 * e) ** 2 * math.asin(c / e))
+    if leg <= 0:
+        raise InvalidInputError(f"ETD-core dimensions leave no outer leg: {dict(dimensions)}")
+    a_outer = 2.0 * leg
+    a_back = 2.0 * c * back
+    a_centre = 0.25 * math.pi * f * f
+    sections = [
+        (2.0 * d, a_outer),
+        (e - f, a_back),
+        (2.0 * d, a_centre),
+        (0.25 * math.pi * (leg / c + back), 0.5 * (a_outer + a_back)),     # outer corners, equivalent leg width = area / depth
+        (0.25 * math.pi * (0.5 * f + back), 0.5 * (a_back + a_centre)),
+    ]
+    return _from_sections(sections, "etd")
+
+
+def u_core(dimensions: Mapping[str, float]) -> EffectiveParameters:
+    """Pair of U cores; A width, B height of one U, C depth, D window height of one U, E window width (m)."""
+    try:
+        a, b, c, d, e = (float(dimensions[k]) for k in U_LETTERS)
+    except KeyError as error:
+        raise DataNotFoundError(f"U-core dimension {error.args[0]} is missing; A, B, C, D, E are required") from None
+    if not (a > e > 0 and b > d > 0 and c > 0):
+        raise InvalidInputError(f"U-core dimensions are inconsistent (need A > E > 0, B > D > 0, C > 0): {dict(dimensions)}")
+    leg = 0.5 * (a - e)
+    back = b - d
+    sections = [
+        (4.0 * d, leg * c),                                               # two legs, each 2 D long
+        (2.0 * e, back * c),                                              # two back plates
+        (0.5 * math.pi * (leg + back), 0.5 * (leg + back) * c),           # four corners
+    ]
+    return _from_sections(sections, "u")
+
+
 def toroid(dimensions: Mapping[str, float]) -> EffectiveParameters:
     """Ring core of rectangular cross-section; A outer diameter, B inner diameter, C height (m)."""
     try:
@@ -111,7 +161,7 @@ def toroid(dimensions: Mapping[str, float]) -> EffectiveParameters:
 
 
 _CALCULATORS: dict[str, tuple[Callable[[Mapping[str, float]], EffectiveParameters], tuple[str, ...]]] = {
-    "e": (e_core, E_LETTERS), "t": (toroid, T_LETTERS)}
+    "e": (e_core, E_LETTERS), "etd": (etd_core, E_LETTERS), "u": (u_core, U_LETTERS), "t": (toroid, T_LETTERS)}
 
 
 def required_letters(family: str) -> tuple[str, ...]:
@@ -141,10 +191,17 @@ def resolve_dimensions(letters: tuple[str, ...], nominal: Mapping[str, float], t
         if letter in nominal and nominal[letter] is not None:
             values[letter], basis[letter] = float(nominal[letter]), "nominal"
             continue
-        bounds = tolerance_range.get(letter)
-        if not bounds or bounds.get("minimum_m") is None or bounds.get("maximum_m") is None:
-            raise DataNotFoundError(f"dimension {letter} has neither a nominal value nor a complete tolerance range")
-        low, high = float(bounds["minimum_m"]), float(bounds["maximum_m"])
+        bounds = tolerance_range.get(letter) or {}
+        low_raw, high_raw = bounds.get("minimum_m"), bounds.get("maximum_m")
+        if low_raw is None and high_raw is None:
+            raise DataNotFoundError(f"dimension {letter} has neither a nominal value nor a tolerance bound")
+        if low_raw is None or high_raw is None:
+            # one-sided tolerance: the only published bound is used; no rule can be applied and no span follows from it
+            which = "minimum" if high_raw is None else "maximum"
+            values[letter] = float(low_raw if high_raw is None else high_raw)
+            basis[letter] = f"only the {which} is published ({values[letter]:g} m)"
+            continue
+        low, high = float(low_raw), float(high_raw)
         values[letter] = {"midpoint": 0.5 * (low + high), "minimum": low, "maximum": high}[rule]
         basis[letter] = f"{rule} of {low:g}..{high:g} m"
     return values, basis
@@ -157,7 +214,7 @@ def tolerance_span(family: str, values: Mapping[str, float], tolerance_range: Ma
     Combinations that are not a consistent core (for example window wider than the core) are skipped and counted.
     Returns ``{}`` when every letter is nominal.
     """
-    free = [letter for letter in required_letters(family) if basis.get(letter) != "nominal"]
+    free = [letter for letter in required_letters(family) if basis.get(letter, "").split(" ")[0] in TOLERANCE_RULES]
     if not free:
         return {}
     lows = {q: math.inf for q in ("effective_length", "effective_area", "effective_volume")}
@@ -183,5 +240,5 @@ def tolerance_span(family: str, values: Mapping[str, float], tolerance_range: Ma
             "relative_to_rule": {q: {"min": lows[q] / centre[q] - 1.0, "max": highs[q] / centre[q] - 1.0} for q in lows}}
 
 
-__all__ = ["E_LETTERS", "EffectiveParameters", "IMPLEMENTED_FAMILIES", "METHOD", "TOLERANCE_RULES", "T_LETTERS", "e_core",
-           "effective_parameters", "required_letters", "resolve_dimensions", "tolerance_span", "toroid"]
+__all__ = ["E_LETTERS", "EffectiveParameters", "IMPLEMENTED_FAMILIES", "METHOD", "TOLERANCE_RULES", "T_LETTERS", "U_LETTERS", "e_core", "etd_core",
+           "effective_parameters", "required_letters", "resolve_dimensions", "tolerance_span", "toroid", "u_core"]

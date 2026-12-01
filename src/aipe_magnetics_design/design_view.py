@@ -35,6 +35,13 @@ E_OUTLINE = {"A": "length_a", "B": "height_b_half", "C": "depth_c", "D": "window
 #: Coil former assumed for a core whose source publishes no coil-former data (the defaults of ``geometry.ecore.BobbinSpec``).
 BOBBIN_ASSUMPTION = {"leg_clearance_m": 0.3e-3, "tube_thickness_m": 1.3e-3, "flange_thickness_m": 1.7e-3, "outer_clearance_m": 0.5e-3}
 _SOURCE_KINDS = ("datasheet", "publication", "repository", "dataset", "standard", "measurement_record")
+#: What the computed effective parameters of each family have been checked against (stated in every result that uses them).
+VALIDATION = {
+    "e": "checked against the datasheet only for E 65/32/27 and E 70/33/32 (within 1 %); other shapes are unvalidated",
+    "etd": "checked against the datasheet only for ETD 59/31/22 (Ae 0.0 %, le +1.7 %, Ve +1.6 %); other shapes are unvalidated",
+    "u": "checked against the datasheet only for U 93/76/30 (pair UU 93/152/30: le -0.9 %, Ae +2.8 %, Ve +2.1 %, with the window width "
+         "at its only published bound); other shapes are unvalidated",
+    "t": "closed form for a rectangular ring, reproduces one published ring core; coating and edge radii ignored"}
 TYPED_SETS_STATUS = "fitted by AIPE to source data (typed Steinmetz parameter sets with ranges and fit metrics)"
 
 
@@ -209,8 +216,7 @@ def _derived(core_id: str, rule: str) -> tuple[CoreData, dict[str, Any]]:
     derivation: dict[str, Any] = {
         "effective_parameters": "computed_from_dimensions", "method": parameters.method, "family": family,
         "dimensions_m": values, "dimension_basis": basis, "tolerance_rule": rule if span else None, "tolerance_span": span,
-        "validation": "checked against the datasheet only for E 65/32/27 and E 70/33/32 (within 1 %); other shapes are unvalidated"
-                      if family == "e" else "closed form for a rectangular ring; coating and edge radii ignored"}
+        "validation": VALIDATION[family]}
     outline: dict[str, float] = {}
     window_area = bobbin_area = mean_turn = None
     if family == "e":
@@ -227,6 +233,21 @@ def _derived(core_id: str, rule: str) -> tuple[CoreData, dict[str, Any]]:
             radius = b["leg_clearance_m"] + b["tube_thickness_m"] + 0.5 * usable_width
             mean_turn = 2.0 * (values["F"] + values["C"]) + 2.0 * math.pi * radius
         derivation["coil_former"] = {"assumed": dict(b), "note": "the source publishes no coil former; a generic former is assumed, "
+                                     "so window fill and mean turn length are estimates"}
+    elif family == "etd":
+        # round centre leg: no parametric outline model, the generic layer stack uses the window and a circular mean turn
+        outline = {"window_height_half": values["D"], "window_width_total": values["E"], "centre_leg_diameter": values["F"],
+                   "length_a": values["A"], "height_b_half": values["B"], "depth_c": values["C"]}
+        width = 0.5 * (values["E"] - values["F"])
+        height = 2.0 * values["D"]
+        window_area = width * height
+        b = BOBBIN_ASSUMPTION
+        usable_width = width - b["leg_clearance_m"] - b["tube_thickness_m"] - b["outer_clearance_m"]
+        usable_height = height - 2.0 * b["flange_thickness_m"]
+        if usable_width > 0 and usable_height > 0:
+            bobbin_area = usable_width * usable_height
+            mean_turn = math.pi * (values["F"] + 2.0 * (b["leg_clearance_m"] + b["tube_thickness_m"]) + usable_width)
+        derivation["coil_former"] = {"assumed": dict(b), "note": "the source publishes no coil former; a generic round former is assumed, "
                                      "so window fill and mean turn length are estimates"}
     shape = view.get("shape") or {}
     materials = tuple(m.get("canonical") or m.get("record") for m in quantities["material"].get("materials") or [])

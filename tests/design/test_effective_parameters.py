@@ -51,14 +51,34 @@ def test_toroid_closed_form_matches_a_published_ring_core():
     assert thin.effective_length == pytest.approx(math.pi * 0.1, rel=1e-4) and thin.effective_area == pytest.approx(0.0002 * 0.01, rel=1e-4)
 
 
+def test_etd_and_u_cores_against_their_datasheets():
+    # MAS tolerance midpoints of ETD 59/31/22; TDK datasheet: Ae 368 mm^2, le 139 mm, Ve 51 200 mm^3
+    etd = ef.effective_parameters("etd", {"A": 0.0598, "B": 0.031, "C": 0.02165, "D": 0.02245, "E": 0.0447, "F": 0.02165})
+    assert etd.effective_area == pytest.approx(368e-6, rel=0.005) and etd.effective_length == pytest.approx(0.139, rel=0.02)
+    assert etd.effective_volume == pytest.approx(51.2e-6, rel=0.02)
+    # U 93/76/30 (pair UU 93/152/30): Ae 840 mm^2, le 354 mm, Ve 297 000 mm^3; window width at its only published bound
+    u = ef.effective_parameters("u", {"A": 0.093, "B": 0.076, "C": 0.030, "D": 0.048, "E": 0.0346})
+    assert u.effective_length == pytest.approx(0.354, rel=0.015) and u.effective_area == pytest.approx(840e-6, rel=0.03)
+    assert u.effective_volume == pytest.approx(297e-6, rel=0.03)
+
+
+def test_one_sided_tolerances_use_the_only_published_bound_and_give_no_span():
+    values, basis = ef.resolve_dimensions(ef.U_LETTERS, {"A": 0.093, "B": 0.076, "C": 0.030, "D": 0.048}, {"E": {"minimum_m": 0.0346}})
+    assert values["E"] == 0.0346 and basis["E"].startswith("only the minimum is published")
+    assert ef.tolerance_span("u", values, {"E": {"minimum_m": 0.0346}}, basis) == {}
+    # a nominal value wins over a range given for the same letter
+    values, basis = ef.resolve_dimensions(("A",), {"A": 0.093}, {"A": {"minimum_m": 0.0912, "maximum_m": 0.0948}})
+    assert values["A"] == 0.093 and basis["A"] == "nominal"
+
+
 def test_unknown_families_missing_letters_and_inconsistent_cores_are_refused():
-    with pytest.raises(DataNotFoundError, match="not implemented for core family 'etd'"):
-        ef.effective_parameters("etd", {})
+    with pytest.raises(DataNotFoundError, match="not implemented for core family 'pm'"):
+        ef.effective_parameters("pm", {})
     with pytest.raises(DataNotFoundError, match="dimension F"):
         ef.e_core({"A": 0.065, "B": 0.0325, "C": 0.027, "D": 0.0226, "E": 0.045})
     with pytest.raises(InvalidInputError, match="inconsistent"):
         ef.e_core({"A": 0.04, "B": 0.0325, "C": 0.027, "D": 0.0226, "E": 0.045, "F": 0.02})
-    with pytest.raises(DataNotFoundError, match="neither a nominal value nor a complete tolerance range"):
-        ef.resolve_dimensions(("A",), {}, {"A": {"minimum_m": 0.01}})
+    with pytest.raises(DataNotFoundError, match="neither a nominal value nor a tolerance bound"):
+        ef.resolve_dimensions(("A",), {}, {"A": {}})
     with pytest.raises(InvalidInputError, match="tolerance rule"):
         ef.resolve_dimensions(("A",), {"A": 0.01}, {}, rule="guess")

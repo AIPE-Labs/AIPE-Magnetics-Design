@@ -53,8 +53,8 @@ has only such a record is listed as not evaluable with that reason.
    lie inside that difference, or their order changes under the second description, the result warns
    `selection_not_resolved` instead of presenting one winner as established.
 4. **Screening.** The offered material / core pairs are ranked by an estimate (core loss at the minimum turns plus
-   the DC copper loss; the bare copper must fit the window) and the best `screen_keep` (default 12) are evaluated
-   in detail. The result records how many pairs were offered, dropped and kept. A pair outside the kept set was
+   the DC copper loss; the bare copper must fit the window) and the best `screen_keep` (default 30) are evaluated
+   in detail. The estimate is crude: with 12 kept, N87 on E 70/33/32, which finishes second, was left out. The result records how many pairs were offered, dropped and kept. A pair outside the kept set was
    not evaluated in detail.
 5. **Tolerance-only dimensions.** Where a shape gives a dimension as a range with no nominal, `tolerance_rule`
    (default `midpoint`) picks the value. The primary turns are sized, and saturation and the flux limit are checked,
@@ -68,8 +68,11 @@ has only such a record is listed as not evaluable with that reason.
 ## Effective parameters from dimensions
 
 Method: IEC 60205 section method, `C1 = sum(l/A)`, `C2 = sum(l/A^2)`, `le = C1^2/C2`, `Ae = C1/C2`,
-`Ve = C1^3/C2^2`. Implemented for pairs of E cores with rectangular legs (five sections) and for ring cores
-(closed form). Corner radii, chamfers and slots are ignored.
+`Ve = C1^3/C2^2`. Implemented for pairs of E cores with rectangular legs (five sections), pairs of ETD cores (the
+same sections with a round centre leg and the outer-leg area between the circle of diameter E and the outer face),
+pairs of U cores (legs, back plates, four corners) and ring cores (closed form). Corner radii, chamfers and slots
+are ignored. The Database's E shapes carry the letters A to F only, no radii, so the size of that omission cannot be
+bounded from the stored geometry.
 
 Check against the only datasheet values the Database holds, using the MAS dimensions of the same shape
 (the curated records' own outline dimensions are maximum-material limits, not nominal values, and must not be
@@ -79,16 +82,24 @@ used for this check):
 | --- | --- | --- | --- | --- | --- |
 | E 65/32/27 | six tolerance ranges, midpoint | -0.1 % | +0.4 % | +0.3 % | -7.9 % .. +7.6 % |
 | E 70/33/32 | five tolerance ranges, midpoint | +0.6 % | 0.0 % | +0.4 % | -4.7 % .. +4.7 % |
+| ETD 59/31/22 | six tolerance ranges, midpoint | +1.7 % | 0.0 % | +1.6 % | -11.0 % .. +10.2 % |
+| U 93/76/30 (pair UU 93/152/30) | four nominal; window width has a minimum only, which is used | -0.9 % | +2.8 % | +2.1 % | none (no two-sided range) |
 
 The ring-core formula reproduces the Princeton MagNet N87 toroid (Ae 82.6 mm2, le 82.06 mm).
 
 What remains unvalidated:
 
-- 103 of 106 E shapes are computable (three lack a dimension). **101 of them are unvalidated**: the method ignores
-  radii and chamfers, so a small positive bias in Ae is to be expected on shapes with large radii, but the Database
-  holds no datasheet value to show it.
-- ETD, PM and U (three of the five datasheet cores), EQ, PQ, RM, EFD and the planar families are not implemented.
-- Ring cores are computed but not designed: there is no toroid winding layout yet.
+- All 106 E shapes, 10 ETD shapes, 44 U shapes and 1,292 ring cores are computable. Each formula is checked on the
+  cores in the table and nowhere else: **104 E, 9 ETD and 43 U shapes are unvalidated**. The method ignores radii and
+  chamfers, so a small positive bias in Ae is to be expected on shapes with large radii, but the Database holds no
+  datasheet value to show it.
+- A dimension published with one bound only (for example the window width of U cores: minimum only) is taken at
+  that bound. For a window minimum this is the maximum-ferrite case: Ae errs high, which is the unsafe side for
+  saturation, and no tolerance span can be stated. The result says which letters were treated this way.
+- PM (one of the five datasheet cores), EQ, PQ, RM, EFD and the planar families are not implemented.
+- E and ETD cores are designed (ETD on the generic layer stack with an assumed round former: usable window
+  391 mm2 against 366 mm2 and mean turn 107.7 mm against 106.1 mm on the TDK coil former of ETD 59/31/22).
+  U and ring cores are computed but not designed: there is no winding layout for them yet.
 - Coil former: MAS publishes none. A generic former is assumed (tube 1.3 mm, flange 1.7 mm, clearances 0.3 and
   0.5 mm). For E 65/32/27 this gives a usable window of 441 mm2 where the TDK coil former has 426 mm2 (+3.5 %).
 
@@ -99,17 +110,17 @@ What remains unvalidated:
 | Search | Materials | Cores | Selected | Total loss |
 | --- | --- | --- | --- | --- |
 | catalogue (default) | 10 listed, 3 evaluable | 5 | E 70/33/32, N87, 20 : 10 | 34.9 W |
-| view, N87 only, typed sets (same loss parameters as the catalogue) | 1 | 103 E shapes, 29 offered in N87 | E 70/33/32, N87, 20 : 10 | 34.8 W |
+| view, N87 only, typed sets (same loss parameters as the catalogue) | 1 | 106 E shapes, 29 offered in N87 | E 70/33/32, N87, 20 : 10 | 34.8 W |
 | view, N87 only, published record | 1 | same | E 70/33/32, N87, 20 : 10 | 31.1 W |
-| view, all materials, published records (the rule) | 95 listed, 70 evaluable | 103 E shapes, 164 offered pairs, 12 in detail | E 65/32/27, 3C90, 22 : 11 | 31.0 W |
+| view, all materials, published records (the rule) | 95 listed, 70 evaluable | 106 E shapes, 164 offered pairs, 30 in detail | E 65/32/27, 3C90, 22 : 11 | 31.0 W |
 
 Reading:
 
 - With the same loss parameters the view reproduces the catalogue design to 0.3 %: the computed core parameters
   are consistent with the datasheet ones.
 - The two loss descriptions of N87 differ by 19 % in core loss for this design (15.5 W published, 19.2 W typed).
-- Over the whole view the five leading candidates are within 5 % of each other (31.0 to 32.6 W: 3C90, 3C94 and
-  Cosmo CF297 on E 65/32/27 and E 70/33/32), which is less than the difference between the loss descriptions.
+- Over the whole view the five leading candidates are within 5 % of each other (31.0 to 32.3 W: 3C90, N87, 3C94
+  and Cosmo CF297 on E 65/32/27 and E 70/33/32), which is less than the difference between the loss descriptions.
   The result reports `selection_not_resolved`. The honest statement is: several ferrites on these two cores are
   equivalent within what the data can tell.
 - Turns are set by the loss ceiling here, not by the flux limit, so sizing at the smallest Ae does not change them

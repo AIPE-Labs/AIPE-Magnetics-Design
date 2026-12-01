@@ -645,8 +645,9 @@ class WaveformInformedTransformerRequest(_Spec):
         default="catalogue", description="'catalogue': the Database's curated catalogue (11 materials, 6 datasheet cores). 'design_view': every "
         "material and core shape the Database design view can serve (needs aipe-magnetics-database >= 0.4); effective core "
         "parameters are then computed from dimensions and loss models published by a source carry that status into the result")
-    core_families: list[Literal["e", "t"]] = Field(default_factory=lambda: ["e"], description="design_view only: core shape families searched; the "
-                                                   "winding layout is implemented for 'e'")
+    core_families: list[Literal["e", "etd"]] = Field(default_factory=lambda: ["e"], description="design_view only: core shape families searched. "
+                                                     "'e' uses the parametric E-core layout, 'etd' the generic layer stack on an assumed round former. "
+                                                     "U and ring cores have computed parameters but no winding layout yet")
     tolerance_rule: Literal["midpoint", "minimum", "maximum"] = Field(default="midpoint", description="design_view only: value used for a core "
                                                                       "dimension given as a tolerance range without a nominal")
     loss_model_preference: Literal["published", "typed"] = Field(
@@ -654,7 +655,7 @@ class WaveformInformedTransformerRequest(_Spec):
         "a source published for every material (one provenance for all, so materials can be compared); 'typed' uses AIPE's typed "
         "Steinmetz sets where a material has them and the published record otherwise (mixed provenance: do not rank materials "
         "against each other with it). The class not used is reported per candidate as a sensitivity")
-    screen_keep: int = Field(default=12, ge=1, le=200, strict=True, description="design_view only: material / core pairs kept for the detailed "
+    screen_keep: int = Field(default=30, ge=1, le=200, strict=True, description="design_view only: material / core pairs kept for the detailed "
                              "evaluation after the screening estimate (core loss at the minimum turns plus DC copper loss)")
 
     @field_validator("frequency", mode="before")

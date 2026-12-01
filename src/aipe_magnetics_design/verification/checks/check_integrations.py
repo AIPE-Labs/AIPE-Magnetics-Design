@@ -1,24 +1,14 @@
-"""L1 verification checks for the AIPE-Core / AIPE-Registry compatibility adapters.
+"""L1 verification checks for the AIPE-Core adapter.
 
-* ``integration.core-example-validates`` (schema): the vendored Core schemas are unmodified pinned
-  copies, resolve offline, accept Core's own synthetic DAB example and reject mutated states.
+* ``integration.core-example-validates`` (schema): the installed ``aipe-core`` package accepts Core's own
+  synthetic DAB example and rejects mutated states.
 * ``integration.core-roundtrip`` (software): an illustrative transformer summary with assumption,
   source and analytical evidence exports to a contract-valid Engineering State, imports back equal,
   preserves foreign extensions when extending a base state and re-exports idempotently (evidence,
   requirements and validation checks included).
-* ``integration.registry-manifest-schema-valid`` (schema): the repository ``aipe.yaml`` (and only
-  this repository's manifest, identified by its id and the ``aipe.magnetics`` extension) parses
-  under Registry's loader rules, validates against the vendored Registry schema and Registry's
-  manifest-level semantic rules that need no file system (member ids, connectors, path confinement,
-  licence/status/dependency format, the extension model), and a mutated manifest is rejected.
-* ``integration.registry-manifest-accepted`` (software): AIPE-Registry's own validator would accept
-  the manifest for this checkout, i.e. no error at all including ``documentation_drift`` for
-  referenced files that do not exist, *and* every verification level claimed in
-  ``extensions.aipe.magnetics.model_maturity`` is supported by the bundled evidence registry. The
-  check fails closed while referenced files are missing or while the claims cannot be cross-checked
-  (no bundled evidence file yet); it never emits a passing record on the strength of a validator
-  run that ignored those conditions. Registry-level checks that need the complete manifest set
-  (dependency resolution against the ``aipe.core`` manifest) are outside this check.
+
+The capability manifest ``aipe.yaml`` is not checked here: AIPE-Registry's own validator runs on it in CI,
+and ``tests/release`` checks that the verification levels it claims are backed by the bundled evidence.
 
 The fixture values below are illustrative design inputs for a 10 kW, 800 V to 400 V, 100 kHz
 dual-active-bridge transformer (turns ratio from the ideal transformer relation n = V1/V2 = 2);
@@ -31,8 +21,6 @@ import copy
 from pathlib import Path
 from typing import Any
 
-from pydantic import ValidationError
-from referencing.exceptions import NoSuchResource
 
 from aipe_magnetics_database.common.quantity import Quantity
 from aipe_magnetics_database.common.results import SourceReference
@@ -47,47 +35,24 @@ from aipe_magnetics_design.integrations.aipe_core.export import (
     tool_attribution,
 )
 from aipe_magnetics_design.integrations.aipe_core.state import (
-    CORE_COMMIT,
+    CORE_PACKAGE_VERSION,
     CORE_REPOSITORY,
-    CORE_SCHEMA_BASE,
-    core_schema_ids,
+    CORE_SCHEMA_VERSION,
     load_core_example,
-    load_core_schemas,
+    state_validator,
     validate_engineering_state,
-    verify_vendored_integrity,
 )
-from aipe_magnetics_design.integrations.aipe_registry.manifest import (
-    MAGNETICS_EXTENSION_KEY,
-    REGISTRY_COMMIT,
-    REGISTRY_REPOSITORY,
-    REPOSITORY_MANIFEST_ID,
-    MagneticsManifestExtension,
-    find_repository_manifest,
-    load_manifest,
-    manifest_schema,
-    repository_manifest_problems,
-    validate_manifest,
-)
-from aipe_magnetics_design.integrations.aipe_registry.manifest import verify_vendored_integrity as verify_registry_integrity
 from aipe_magnetics_design.verification.evidence import OperatingRange
-from aipe_magnetics_design.verification.suite import CheckResult, bundled_evidence_path, check, load_bundled_registry
+from aipe_magnetics_design.verification.suite import CheckResult, check
 
 CORE_CAPABILITY = "aipe.magnetics.integration.aipe-core"
-REGISTRY_CAPABILITY = "aipe.magnetics.integration.aipe-registry"
 FIXTURE_TIMESTAMP = "2026-10-19T00:00:00Z"  # authored fixture time, not build time
 
 CORE_REFERENCE = SourceReference(
     id="src.aipe-core", kind="repository", reference="AIPE-Core: versioned SI Engineering State schemas, "
-    "evidence conventions and offline contract validator (schemas/, scripts/validate.py, examples/dab-10kw)",
-    url=CORE_REPOSITORY, version=CORE_COMMIT, license="MIT",
-    note="Schemas and example vendored byte-exact; scripts/validate.py::validate_state reproduced under MIT "
-         "attribution (src/aipe_magnetics_design/integrations/aipe_core/schemas/v0.1.0/NOTICE.md).")
-REGISTRY_REFERENCE = SourceReference(
-    id="src.aipe-registry", kind="repository", reference="AIPE-Registry: capability manifest schema v0.1 and "
-    "manifest validation rules (schema/capability-manifest.schema.json, scripts/registry.py)",
-    url=REGISTRY_REPOSITORY, version=REGISTRY_COMMIT, license="MIT",
-    note="Schema vendored byte-exact; loader and semantic rules re-implemented under MIT attribution "
-         "(src/aipe_magnetics_design/integrations/aipe_registry/schema/NOTICE.md).")
+    "evidence conventions and contract validator (package aipe-core)",
+    url=CORE_REPOSITORY, version=CORE_PACKAGE_VERSION, license="MIT",
+    note="Validation is performed by the installed aipe-core package; this repository holds no copy of a Core schema.")
 NO_PHYSICAL_RANGE = OperatingRange(note="Schema/software interoperability check; no physical operating range applies.")
 
 
@@ -161,22 +126,15 @@ def export_fixture_state(fixture: dict[str, Any] | None = None) -> dict[str, Any
 # --------------------------------------------------------------------------------------------------
 @check(
     id="integration.core-example-validates", capability=CORE_CAPABILITY, level="L1", kind="schema",
-    description="Vendored AIPE-Core 0.1.0 schemas match their pinned upstream hashes, resolve fully offline, accept "
-                "Core's synthetic DAB example without errors and reject representative contract violations.",
-    method="SHA-256 of the 14 schemas and the example against pins; referencing.Registry retrieve must raise "
-           "NoSuchResource for an unknown id; validate_engineering_state(example) == []; three mutations "
-           "(wrong unit dimension, missing evidence, provenance cycle) must each produce errors.",
+    description="The installed aipe-core package accepts Core's synthetic DAB example (Engineering State 0.1.0) "
+                "without errors and rejects representative contract violations.",
+    method="aipe_core.validator('engineering-state', '0.1.0') is available; validate_engineering_state(example) == []; "
+           "three mutations (wrong unit dimension, missing evidence, provenance cycle) must each produce errors.",
     range=NO_PHYSICAL_RANGE, reference=CORE_REFERENCE, tags=("integration", "core", "schema"),
 )
 def core_example_validates() -> CheckResult:
-    digests = verify_vendored_integrity()
-    schema_ids = core_schema_ids()
+    validator_available = state_validator() is not None
     example_errors = validate_engineering_state(load_core_example())
-    offline = False
-    try:
-        load_core_schemas().get_or_retrieve(CORE_SCHEMA_BASE + "does-not-exist.schema.json")
-    except NoSuchResource:
-        offline = True
 
     def wrong_unit(state: dict[str, Any]) -> None:
         state["requirements"]["input_voltage"]["unit"] = "W"
@@ -192,14 +150,12 @@ def core_example_validates() -> CheckResult:
         mutated = load_core_example()
         mutate(mutated)
         rejected[mutate.__name__] = len(validate_engineering_state(mutated))
-    passed = (len(digests) == 15 and len(schema_ids) == 14 and not example_errors and offline
-              and all(count > 0 for count in rejected.values()))
-    notes = [f"Core commit {CORE_COMMIT}; example id aipe.example.dab-10kw."]
+    passed = validator_available and not example_errors and all(count > 0 for count in rejected.values())
+    # the package version is deliberately not a metric: the evidence must not change with every Core patch release
+    notes = [f"Engineering State {CORE_SCHEMA_VERSION} validated by the installed aipe-core package; example id aipe.example.dab-10kw."]
     if example_errors:
         notes.extend(f"example error: {error}" for error in example_errors)
-    return CheckResult(passed=passed, metrics={"vendored_files": len(digests), "schema_ids": len(schema_ids),
-                                               "example_errors": len(example_errors), "offline_registry": offline,
-                                               "mutation_error_counts": rejected}, notes=notes)
+    return CheckResult(passed=passed, metrics={"example_errors": len(example_errors), "mutation_error_counts": rejected}, notes=notes)
 
 
 @check(
@@ -210,7 +166,7 @@ def core_example_validates() -> CheckResult:
                 "requirements and checks exported onto the state's own output leave it unchanged).",
     method="to_engineering_state -> validate_engineering_state == [] -> from_engineering_state == [summary]; "
            "validation.status is analytically_checked only with the supplied passing analytical check; the same "
-           "summary extended onto the vendored example preserves extensions['example.custom']; the second export "
+           "summary extended onto Core's example preserves extensions['example.custom']; the second export "
            "of summary + requirements + checks onto the first output (replace_existing=True) is equal to the first "
            "output, and the second export onto the extended example is unchanged too.",
     range=NO_PHYSICAL_RANGE, reference=CORE_REFERENCE, tags=("integration", "core", "roundtrip"),
@@ -254,139 +210,4 @@ def core_roundtrip() -> CheckResult:
         "evidence_records": len(state["evidence"])}, notes=notes)
 
 
-# --------------------------------------------------------------------------------------------------
-# Registry checks
-# --------------------------------------------------------------------------------------------------
-def _repository_manifest() -> tuple[Path | None, dict[str, Any] | None, list[str]]:
-    """Locate and load the repository manifest; the third element says why no evidence may be produced."""
-    path = find_repository_manifest()
-    if path is None:
-        return None, None, ["aipe.yaml not found: run from a source checkout or set AIPE_MAGNETICS_MANIFEST."]
-    manifest = load_manifest(path)
-    problems = repository_manifest_problems(manifest)
-    return path, manifest, [f"{path} is not this repository's manifest ({REPOSITORY_MANIFEST_ID}): {problem}"
-                            for problem in problems]
-
-
-def _claimed_levels(manifest: dict[str, Any]) -> dict[str, str]:
-    extension = (manifest.get("extensions") or {}).get(MAGNETICS_EXTENSION_KEY)
-    try:
-        return MagneticsManifestExtension.model_validate(extension).claimed_verification_levels()
-    except ValidationError:
-        return {}
-
-
-def evaluate_manifest_schema(manifest_path: Path, manifest: dict[str, Any] | None = None) -> CheckResult:
-    """Schema-level verdict for ``manifest_path`` (no file-system or evidence dependence)."""
-    manifest = load_manifest(manifest_path) if manifest is None else manifest
-    problems = repository_manifest_problems(manifest)
-    if problems:
-        return CheckResult(passed=False, metrics={"manifest_found": True, "repository_manifest": False},
-                           notes=[f"{manifest_path} is not this repository's manifest ({REPOSITORY_MANIFEST_ID}): "
-                                  f"{problem}" for problem in problems])
-    diagnostics = validate_manifest(manifest)
-    errors = [item for item in diagnostics if item["severity"] == "error"]
-    warnings = [item for item in diagnostics if item["severity"] == "warning"]
-    mutated = copy.deepcopy(manifest)
-    mutated.setdefault("compatibility", {})["integration"] = "certified"
-    rejected = [item for item in validate_manifest(mutated) if item["severity"] == "error"]
-    notes = [f"Registry commit {REGISTRY_COMMIT}; manifest {manifest_path.name} id {manifest.get('id')!r} with "
-             f"{len(manifest.get('capabilities', []))} capabilities and {len(_claimed_levels(manifest))} "
-             "verification-level claim(s) (claims are judged by integration.registry-manifest-accepted)."]
-    notes.extend(f"error [{item['code']}] {item['message']}" for item in errors)
-    notes.extend(f"warning [{item['code']}] {item['message']}" for item in warnings)
-    return CheckResult(passed=not errors and bool(rejected), metrics={
-        "manifest_found": True, "repository_manifest": True, "errors": len(errors), "warnings": len(warnings),
-        "mutation_rejected": bool(rejected), "capabilities": len(manifest.get("capabilities", []))}, notes=notes)
-
-
-def evaluate_manifest_acceptance(manifest_path: Path, evidence_registry: Any | None,
-                                 manifest: dict[str, Any] | None = None) -> CheckResult:
-    """Acceptance verdict: no Registry error for the checkout at ``manifest_path.parent`` and claims cross-checked.
-
-    ``evidence_registry`` is the bundled :class:`~aipe_magnetics_design.verification.evidence.VerificationRegistry`
-    or ``None`` when no bundled evidence exists; in the latter case the manifest's verification
-    claims cannot be checked and the verdict is a fail (``verification_claims_unchecked``).
-    """
-    manifest = load_manifest(manifest_path) if manifest is None else manifest
-    problems = repository_manifest_problems(manifest)
-    if problems:
-        return CheckResult(passed=False, metrics={"manifest_found": True, "repository_manifest": False},
-                           notes=[f"{manifest_path} is not this repository's manifest ({REPOSITORY_MANIFEST_ID}): "
-                                  f"{problem}" for problem in problems])
-    repo_root = manifest_path.resolve().parent
-    diagnostics = validate_manifest(manifest, repo_root, evidence_registry=evidence_registry)
-    errors = [item for item in diagnostics if item["severity"] == "error"]
-    warnings = [item for item in diagnostics if item["severity"] == "warning"]
-    drift = [item for item in errors if item["code"] == "documentation_drift"]
-    claim_errors = [item for item in errors if item["code"] == "verification_claim"]
-    unchecked = any(item["code"] == "verification_claims_unchecked" for item in warnings)
-    claims = _claimed_levels(manifest)
-    would_accept = not errors
-    passed = would_accept and not unchecked
-    notes = [f"Registry commit {REGISTRY_COMMIT}; manifest {manifest_path.name} validated against its repository root; "
-             f"{len(claims)} verification-level claim(s) in extensions.{MAGNETICS_EXTENSION_KEY}.model_maturity."]
-    if unchecked:
-        notes.append("BLOCKING: verification-level claims could not be cross-checked because no bundled evidence "
-                     "registry exists (run the verification suite with --update-bundled, then re-run this check).")
-    notes.extend(f"BLOCKING error [{item['code']}] {item['message']}" for item in errors)
-    notes.extend(f"warning [{item['code']}] {item['message']}" for item in warnings
-                 if item["code"] != "verification_claims_unchecked")
-    return CheckResult(passed=passed, metrics={
-        "manifest_found": True, "repository_manifest": True, "registry_validator_would_accept": would_accept,
-        "verification_claims_unchecked": unchecked, "verification_claims": len(claims),
-        "verification_claim_errors": len(claim_errors), "missing_reference_count": len(drift),
-        "errors": len(errors), "warnings": len(warnings), "bundled_evidence_consulted": evidence_registry is not None},
-        notes=notes)
-
-
-@check(
-    id="integration.registry-manifest-schema-valid", capability=REGISTRY_CAPABILITY, level="L1", kind="schema",
-    description="This repository's aipe.yaml (id aipe.magnetics-design with the aipe.magnetics extension) parses "
-                "under Registry's loader rules, validates against the vendored AIPE-Registry capability-manifest "
-                "schema v0.1 and Registry's manifest-level semantic rules that need no file system, and its "
-                "extensions['aipe.magnetics'] matches MagneticsManifestExtension; a mutated manifest is rejected.",
-    method="verify vendored schema hash; find_repository_manifest() must name a manifest whose id is "
-           "aipe.magnetics-design and that carries extensions['aipe.magnetics'] (a foreign manifest fails closed); "
-           "load_manifest with UniqueLoader; validate_manifest(manifest) without repo_root must yield no error; a "
-           "manifest mutated to compatibility.integration='certified' must be rejected. File existence and "
-           "verification claims are judged by integration.registry-manifest-accepted.",
-    range=NO_PHYSICAL_RANGE, reference=REGISTRY_REFERENCE, tags=("integration", "registry", "schema"),
-)
-def registry_manifest_schema_valid() -> CheckResult:
-    digests = verify_registry_integrity()
-    manifest_schema()  # raises if the vendored schema is not a valid 2020-12 schema
-    path, manifest, problems = _repository_manifest()
-    if path is None or manifest is None or problems:
-        return CheckResult(passed=False, metrics={"vendored_files": len(digests), "manifest_found": path is not None,
-                                                  "repository_manifest": False}, notes=problems)
-    result = evaluate_manifest_schema(path, manifest)
-    result.metrics["vendored_files"] = len(digests)
-    return result
-
-
-@check(
-    id="integration.registry-manifest-accepted", capability=REGISTRY_CAPABILITY, level="L1", kind="software",
-    description="AIPE-Registry's own validator would accept this repository's aipe.yaml for this checkout (no error, "
-                "including documentation_drift for referenced files that do not exist) and every verification level "
-                "claimed in extensions.aipe.magnetics.model_maturity is supported by the bundled evidence registry. "
-                "Fails closed while referenced files are missing or while the claims cannot be cross-checked.",
-    method="validate_manifest(manifest, repo_root=<checkout>, evidence_registry=<bundled v<version>.json or None>) "
-           "must report zero errors and must not report verification_claims_unchecked; metrics expose "
-           "registry_validator_would_accept, verification_claims_unchecked and missing_reference_count. Cross-manifest "
-           "Registry checks (dependency resolution against aipe.core) are outside this check.",
-    range=NO_PHYSICAL_RANGE, reference=REGISTRY_REFERENCE, tags=("integration", "registry", "acceptance"),
-)
-def registry_manifest_accepted() -> CheckResult:
-    verify_registry_integrity()
-    path, manifest, problems = _repository_manifest()
-    if path is None or manifest is None or problems:
-        return CheckResult(passed=False, metrics={"manifest_found": path is not None, "repository_manifest": False},
-                           notes=problems)
-    evidence_registry = load_bundled_registry() if bundled_evidence_path().exists() else None
-    return evaluate_manifest_acceptance(path, evidence_registry, manifest)
-
-
-__all__ = ["core_example_validates", "core_roundtrip", "evaluate_manifest_acceptance", "evaluate_manifest_schema",
-           "export_fixture_state", "illustrative_dab_transformer", "registry_manifest_accepted",
-           "registry_manifest_schema_valid"]
+__all__ = ["core_example_validates", "core_roundtrip", "export_fixture_state", "illustrative_dab_transformer"]

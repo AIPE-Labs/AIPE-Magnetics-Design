@@ -1240,24 +1240,21 @@
     {
       "capability": "aipe.magnetics.integration.aipe-core",
       "check_id": "integration.core-example-validates",
-      "description": "Vendored AIPE-Core 0.1.0 schemas match their pinned upstream hashes, resolve fully offline, accept Core's synthetic DAB example without errors and reject representative contract violations.",
+      "description": "The installed aipe-core package accepts Core's synthetic DAB example (Engineering State 0.1.0) without errors and rejects representative contract violations.",
       "id": "check:integration.core-example-validates",
       "kind": "schema",
       "level": "L1",
-      "method": "SHA-256 of the 14 schemas and the example against pins; referencing.Registry retrieve must raise NoSuchResource for an unknown id; validate_engineering_state(example) == []; three mutations (wrong unit dimension, missing evidence, provenance cycle) must each produce errors.",
+      "method": "aipe_core.validator('engineering-state', '0.1.0') is available; validate_engineering_state(example) == []; three mutations (wrong unit dimension, missing evidence, provenance cycle) must each produce errors.",
       "metrics": {
         "example_errors": 0,
         "mutation_error_counts": {
           "cycle": 1,
           "missing_evidence": 1,
           "wrong_unit": 1
-        },
-        "offline_registry": true,
-        "schema_ids": 14,
-        "vendored_files": 15
+        }
       },
       "notes": [
-        "Core commit a8481c60ddfdced685067227fb16ca534be3eb5b; example id aipe.example.dab-10kw."
+        "Engineering State 0.1.0 validated by the installed aipe-core package; example id aipe.example.dab-10kw."
       ],
       "range": {
         "note": "Schema/software interoperability check; no physical operating range applies."
@@ -1266,10 +1263,10 @@
         "id": "src.aipe-core",
         "kind": "repository",
         "license": "MIT",
-        "note": "Schemas and example vendored byte-exact; scripts/validate.py::validate_state reproduced under MIT attribution (src/aipe_magnetics_design/integrations/aipe_core/schemas/v0.1.0/NOTICE.md).",
-        "reference": "AIPE-Core: versioned SI Engineering State schemas, evidence conventions and offline contract validator (schemas/, scripts/validate.py, examples/dab-10kw)",
+        "note": "Validation is performed by the installed aipe-core package; this repository holds no copy of a Core schema.",
+        "reference": "AIPE-Core: versioned SI Engineering State schemas, evidence conventions and contract validator (package aipe-core)",
         "url": "https://github.com/AIPE-Labs/AIPE-Core",
-        "version": "a8481c60ddfdced685067227fb16ca534be3eb5b"
+        "version": "0.2.0"
       },
       "status": "pass",
       "tool_version": "0.3.0"
@@ -1281,7 +1278,7 @@
       "id": "check:integration.core-roundtrip",
       "kind": "software",
       "level": "L1",
-      "method": "to_engineering_state -> validate_engineering_state == [] -> from_engineering_state == [summary]; validation.status is analytically_checked only with the supplied passing analytical check; the same summary extended onto the vendored example preserves extensions['example.custom']; the second export of summary + requirements + checks onto the first output (replace_existing=True) is equal to the first output, and the second export onto the extended example is unchanged too.",
+      "method": "to_engineering_state -> validate_engineering_state == [] -> from_engineering_state == [summary]; validation.status is analytically_checked only with the supplied passing analytical check; the same summary extended onto Core's example preserves extensions['example.custom']; the second export of summary + requirements + checks onto the first output (replace_existing=True) is equal to the first output, and the second export onto the extended example is unchanged too.",
       "metrics": {
         "base_state_errors": 0,
         "evidence_records": 5,
@@ -1304,84 +1301,10 @@
         "id": "src.aipe-core",
         "kind": "repository",
         "license": "MIT",
-        "note": "Schemas and example vendored byte-exact; scripts/validate.py::validate_state reproduced under MIT attribution (src/aipe_magnetics_design/integrations/aipe_core/schemas/v0.1.0/NOTICE.md).",
-        "reference": "AIPE-Core: versioned SI Engineering State schemas, evidence conventions and offline contract validator (schemas/, scripts/validate.py, examples/dab-10kw)",
+        "note": "Validation is performed by the installed aipe-core package; this repository holds no copy of a Core schema.",
+        "reference": "AIPE-Core: versioned SI Engineering State schemas, evidence conventions and contract validator (package aipe-core)",
         "url": "https://github.com/AIPE-Labs/AIPE-Core",
-        "version": "a8481c60ddfdced685067227fb16ca534be3eb5b"
-      },
-      "status": "pass",
-      "tool_version": "0.3.0"
-    },
-    {
-      "capability": "aipe.magnetics.integration.aipe-registry",
-      "check_id": "integration.registry-manifest-accepted",
-      "description": "AIPE-Registry's own validator would accept this repository's aipe.yaml for this checkout (no error, including documentation_drift for referenced files that do not exist) and every verification level claimed in extensions.aipe.magnetics.model_maturity is supported by the bundled evidence registry. Fails closed while referenced files are missing or while the claims cannot be cross-checked.",
-      "id": "check:integration.registry-manifest-accepted",
-      "kind": "software",
-      "level": "L1",
-      "method": "validate_manifest(manifest, repo_root=<checkout>, evidence_registry=<bundled v<version>.json or None>) must report zero errors and must not report verification_claims_unchecked; metrics expose registry_validator_would_accept, verification_claims_unchecked and missing_reference_count. Cross-manifest Registry checks (dependency resolution against aipe.core) are outside this check.",
-      "metrics": {
-        "bundled_evidence_consulted": true,
-        "errors": 0,
-        "manifest_found": true,
-        "missing_reference_count": 0,
-        "registry_validator_would_accept": true,
-        "repository_manifest": true,
-        "verification_claim_errors": 0,
-        "verification_claims": 9,
-        "verification_claims_unchecked": false,
-        "warnings": 0
-      },
-      "notes": [
-        "Registry commit 96426e9d4f2e097a53b65fd783cb660be65b8a46; manifest aipe.yaml validated against its repository root; 9 verification-level claim(s) in extensions.aipe.magnetics.model_maturity."
-      ],
-      "range": {
-        "note": "Schema/software interoperability check; no physical operating range applies."
-      },
-      "reference": {
-        "id": "src.aipe-registry",
-        "kind": "repository",
-        "license": "MIT",
-        "note": "Schema vendored byte-exact; loader and semantic rules re-implemented under MIT attribution (src/aipe_magnetics_design/integrations/aipe_registry/schema/NOTICE.md).",
-        "reference": "AIPE-Registry: capability manifest schema v0.1 and manifest validation rules (schema/capability-manifest.schema.json, scripts/registry.py)",
-        "url": "https://github.com/AIPE-Labs/AIPE-Registry",
-        "version": "96426e9d4f2e097a53b65fd783cb660be65b8a46"
-      },
-      "status": "pass",
-      "tool_version": "0.3.0"
-    },
-    {
-      "capability": "aipe.magnetics.integration.aipe-registry",
-      "check_id": "integration.registry-manifest-schema-valid",
-      "description": "This repository's aipe.yaml (id aipe.magnetics-design with the aipe.magnetics extension) parses under Registry's loader rules, validates against the vendored AIPE-Registry capability-manifest schema v0.1 and Registry's manifest-level semantic rules that need no file system, and its extensions['aipe.magnetics'] matches MagneticsManifestExtension; a mutated manifest is rejected.",
-      "id": "check:integration.registry-manifest-schema-valid",
-      "kind": "schema",
-      "level": "L1",
-      "method": "verify vendored schema hash; find_repository_manifest() must name a manifest whose id is aipe.magnetics-design and that carries extensions['aipe.magnetics'] (a foreign manifest fails closed); load_manifest with UniqueLoader; validate_manifest(manifest) without repo_root must yield no error; a manifest mutated to compatibility.integration='certified' must be rejected. File existence and verification claims are judged by integration.registry-manifest-accepted.",
-      "metrics": {
-        "capabilities": 14,
-        "errors": 0,
-        "manifest_found": true,
-        "mutation_rejected": true,
-        "repository_manifest": true,
-        "vendored_files": 1,
-        "warnings": 1
-      },
-      "notes": [
-        "Registry commit 96426e9d4f2e097a53b65fd783cb660be65b8a46; manifest aipe.yaml id 'aipe.magnetics-design' with 14 capabilities and 9 verification-level claim(s) (claims are judged by integration.registry-manifest-accepted).",
-        "warning [verification_claims_unchecked] extensions/aipe.magnetics/model_maturity claims verification levels for 9 model(s); no evidence registry supplied for cross-checking"
-      ],
-      "range": {
-        "note": "Schema/software interoperability check; no physical operating range applies."
-      },
-      "reference": {
-        "id": "src.aipe-registry",
-        "kind": "repository",
-        "license": "MIT",
-        "note": "Schema vendored byte-exact; loader and semantic rules re-implemented under MIT attribution (src/aipe_magnetics_design/integrations/aipe_registry/schema/NOTICE.md).",
-        "reference": "AIPE-Registry: capability manifest schema v0.1 and manifest validation rules (schema/capability-manifest.schema.json, scripts/registry.py)",
-        "url": "https://github.com/AIPE-Labs/AIPE-Registry",
-        "version": "96426e9d4f2e097a53b65fd783cb660be65b8a46"
+        "version": "0.2.0"
       },
       "status": "pass",
       "tool_version": "0.3.0"
@@ -1869,9 +1792,9 @@
   "report_schema": "aipe.magnetics.verification-report/0.2",
   "summary": {
     "_totals": {
-      "checks": 58,
+      "checks": 56,
       "fail": 0,
-      "pass": 58
+      "pass": 56
     },
     "aipe.magnetics.data.catalog": {
       "fail": 0,
@@ -1951,13 +1874,6 @@
       "records": 1
     },
     "aipe.magnetics.integration.aipe-core": {
-      "fail": 0,
-      "highest_passing_level": "L1",
-      "not_run": 0,
-      "pass": 2,
-      "records": 2
-    },
-    "aipe.magnetics.integration.aipe-registry": {
       "fail": 0,
       "highest_passing_level": "L1",
       "not_run": 0,

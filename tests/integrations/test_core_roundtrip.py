@@ -14,35 +14,26 @@ from pathlib import Path
 import pytest
 from jsonschema import FormatChecker
 from pydantic import ValidationError
-from referencing.exceptions import NoSuchResource
 
 from aipe_magnetics_database.common.errors import DataIntegrityError, InvalidInputError, UnsupportedOperationError
 from aipe_magnetics_database.common.jsonio import dump, load
 from aipe_magnetics_database.common.quantity import Quantity
 from aipe_magnetics_design.integrations.aipe_core import (
-    CORE_COMMIT,
-    CORE_SCHEMA_BASE,
     DETAIL_SCHEMA,
     EXTENSION_KEY,
-    SCHEMA_DIR,
-    VENDORED_SHA256,
     CoreEvidence,
     CoreProvenance,
     CoreValidationCheck,
     DesignRequirements,
     MagneticComponentSummary,
-    core_schema_ids,
     extract_requirements,
     from_engineering_state,
     load_core_example,
-    load_core_schemas,
     load_state,
     to_engineering_state,
     validate_engineering_state,
-    verify_vendored_integrity,
 )
 from aipe_magnetics_design.integrations.aipe_core import export as export_module
-from aipe_magnetics_design.integrations.aipe_core.__main__ import main as core_cli
 from aipe_magnetics_design.verification.checks.check_integrations import (
     FIXTURE_TIMESTAMP,
     core_example_validates,
@@ -52,30 +43,18 @@ from aipe_magnetics_design.verification.checks.check_integrations import (
 )
 
 T = FIXTURE_TIMESTAMP
-SKIP_REASON = "AIPE_ECOSYSTEM_CHECKOUTS not set"
 
 
 # --------------------------------------------------------------------------------------------------
 # Vendored schemas and example
 # --------------------------------------------------------------------------------------------------
-def test_vendored_files_match_pins_and_notice_exists():
-    digests = verify_vendored_integrity()
-    assert len(digests) == 15 and digests == VENDORED_SHA256
-    notice = (SCHEMA_DIR / "NOTICE.md").read_text(encoding="utf-8")
-    assert CORE_COMMIT in notice and "MIT License" in notice and "https://github.com/AIPE-Labs/AIPE-Core" in notice
-    for name, digest in VENDORED_SHA256.items():
-        assert digest in notice, name
-    assert len(core_schema_ids()) == 14
-    assert all(identifier.startswith(CORE_SCHEMA_BASE) for identifier in core_schema_ids())
-
-
-def test_schema_registry_is_offline():
-    registry = load_core_schemas()
-    assert registry.get_or_retrieve(CORE_SCHEMA_BASE + "common.schema.json").value.contents["title"] == "AIPE Common"
-    with pytest.raises(NoSuchResource):
-        registry.get_or_retrieve(CORE_SCHEMA_BASE + "missing.schema.json")
-    with pytest.raises(NoSuchResource):
-        registry.get_or_retrieve("https://example.com/remote.schema.json")
+def test_no_core_schema_is_stored_in_this_repository():
+    import aipe_core
+    import aipe_magnetics_design.integrations.aipe_core as package
+    root = Path(package.__file__).resolve().parent
+    assert not list(root.rglob("*.schema.json")), "Core schemas come from the aipe-core package"
+    assert package.CORE_PACKAGE_VERSION == aipe_core.__version__
+    assert package.STATE_SCHEMA_ID == aipe_core.schema_base("0.1.0") + "engineering-state.schema.json"
 
 
 def test_vendored_example_validates_without_errors():
@@ -201,7 +180,7 @@ CORE_MUTATIONS = [
     (_negative_frequency, ""),
     (_non_finite, "finite"),
     (_bad_date, "date-time"),
-    (_bad_version, "0.1.0"),
+    (_bad_version, "schema_version"),  # an unsupported release is reported against the current Core schema
     (_unscoped_extension, ""),
     (_missing_evidence_reference, "unknown evidence"),
     (_quantities_without_evidence, "require evidence_refs"),
@@ -637,26 +616,11 @@ def test_format_checks_fail_closed_without_format_validators(monkeypatch):
 # --------------------------------------------------------------------------------------------------
 # CLI and verification checks
 # --------------------------------------------------------------------------------------------------
-def test_cli_validate_reports_pass_and_fail(tmp_path, capsys):
+def test_aipe_core_command_line_validates_an_exported_state(tmp_path):
     good = tmp_path / "good.json"
     dump(export_fixture_state(), good)
-    bad = tmp_path / "bad.json"
-    state = load_core_example()
-    state["requirements"]["evidence_refs"] = []
-    dump(state, bad)
-    assert core_cli(["validate", str(good)]) == 0
-    assert "PASS" in capsys.readouterr().out
-    assert core_cli(["validate", str(good), str(bad)]) == 1
-    out = capsys.readouterr().out
-    assert "FAIL" in out and "require evidence_refs" in out
-    assert core_cli(["validate", "--json", str(bad)]) == 1
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["results"][0]["passed"] is False and payload["results"][0]["errors"]
-    assert core_cli(["info"]) == 0
-    assert CORE_COMMIT in capsys.readouterr().out
-    result = subprocess.run([sys.executable, "-m", "aipe_magnetics_design.integrations.aipe_core", "validate", str(good)],
-                            capture_output=True, text=True)
-    assert result.returncode == 0 and "PASS" in result.stdout, result.stderr
+    result = subprocess.run([sys.executable, "-m", "aipe_core", "validate", str(good)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_verification_checks_pass():
@@ -664,122 +628,3 @@ def test_verification_checks_pass():
         result = function()
         assert result.passed, (function.check_id, result.metrics, result.notes)
     assert core_roundtrip().metrics["roundtrip_equal"] is True
-
-
-# --------------------------------------------------------------------------------------------------
-# External: AIPE-Core's own validator on our exported state
-# --------------------------------------------------------------------------------------------------
-def _checkouts() -> Path:
-    value = os.environ.get("AIPE_ECOSYSTEM_CHECKOUTS")
-    if not value:
-        print(SKIP_REASON)
-        pytest.skip(SKIP_REASON)
-    return Path(value)
-
-
-@pytest.mark.external
-def test_core_reference_validator_accepts_exported_state(tmp_path):
-    core = _checkouts() / "AIPE-Core"
-    script = core / "scripts" / "validate.py"
-    if not script.is_file():
-        pytest.fail(f"AIPE-Core checkout incomplete: {script} not found")
-    exported = tmp_path / "exported-state.json"
-    dump(export_fixture_state(), exported)
-    extended = tmp_path / "extended-example.json"
-    base = load_core_example()
-    base["extensions"] = {"example.custom": {"independent_domain": 3}}
-    dump(to_engineering_state(illustrative_dab_transformer()["summary"], created_at=T, base_state=base), extended)
-    result = subprocess.run([sys.executable, str(script), str(exported), str(extended)], capture_output=True, text=True)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout.count("PASS") == 2, result.stdout
-    broken = tmp_path / "broken.json"
-    state = load_core_example()
-    state["evidence"][0]["provenance"]["inputs"] = ["evidence.design-brief"]
-    dump(state, broken)
-    negative = subprocess.run([sys.executable, str(script), str(broken)], capture_output=True, text=True)
-    assert negative.returncode == 1 and "Cyclic" in negative.stdout, negative.stdout + negative.stderr
-
-
-def _extra_parity_mutations() -> list:
-    """Mutations beyond CORE_MUTATIONS that exercise the subtle branches of the port."""
-    selection_status = load(SCHEMA_DIR / "semiconductor.schema.json")["properties"]["selection_status"]["enum"][0]
-
-    def nan_inside_extension(s):
-        s["extensions"] = {"x.y": {"value": float("nan")}}
-
-    def refs_inside_extension_are_opaque(s):
-        s["extensions"] = {"x.y": {"evidence_refs": ["evidence.missing"]}}
-
-    def ratings_without_component_refs(s):
-        s["semiconductors"] = [{"id": "semiconductor.sw", "role": "switch", "selection_status": selection_status,
-                                "ratings": {"voltage": {"value": 1200, "unit": "V"}}, "evidence_refs": []}]
-
-    def ratings_with_component_refs(s):
-        s["semiconductors"] = [{"id": "semiconductor.sw", "role": "switch", "selection_status": selection_status,
-                                "ratings": {"voltage": {"value": 1200, "unit": "V"}},
-                                "evidence_refs": ["evidence.design-brief"]}]
-
-    def timestamp_without_zone(s):
-        s["project"]["created_at"] = "2026-10-19T00:00:00"
-
-    def constraint_quantity_without_refs(s):
-        s["requirements"]["constraints"] = [{"id": "constraint.x", "description": "x", "evidence_refs": []}]
-
-    def exported_fixture(s):
-        s.clear()
-        s.update(export_fixture_state())
-
-    def exported_with_replaced_requirements(s):
-        base = export_fixture_state()
-        other = _evidence("evidence.other-inputs")
-        s.clear()
-        s.update(to_engineering_state(illustrative_dab_transformer()["summary"], created_at=T, base_state=base,
-                                      requirements=DesignRequirements(nominal_power=Quantity.si(5, "kW"), evidence=[other]),
-                                      replace_existing=True, replace_requirements=True))
-
-    def untouched(s):
-        pass
-
-    return [nan_inside_extension, refs_inside_extension_are_opaque, ratings_without_component_refs,
-            ratings_with_component_refs, timestamp_without_zone, constraint_quantity_without_refs, exported_fixture,
-            exported_with_replaced_requirements, untouched]
-
-
-@pytest.mark.external
-def test_port_matches_core_validator_diagnostics_string_for_string():
-    """Load AIPE-Core's own scripts/validate.py from the user-designated checkout and compare every diagnostic."""
-    core = _checkouts() / "AIPE-Core"
-    script = core / "scripts" / "validate.py"
-    if not script.is_file():
-        pytest.fail(f"AIPE-Core checkout incomplete: {script} not found")
-    spec = importlib.util.spec_from_file_location("aipe_core_reference_validate", script)
-    assert spec is not None and spec.loader is not None
-    reference = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(reference)
-    battery = [mutate for mutate, _ in CORE_MUTATIONS] + _extra_parity_mutations()
-    mismatches = []
-    outcomes = {"pass": 0, "fail": 0}
-    for mutate in battery:
-        state = load_core_example()
-        mutate(state)
-        ours = validate_engineering_state(state)
-        theirs = reference.validate_state(copy.deepcopy(state))
-        outcomes["pass" if not theirs else "fail"] += 1
-        if ours != theirs:
-            mismatches.append((mutate.__name__, ours, theirs))
-    assert not mismatches, mismatches
-    assert outcomes["pass"] >= 4 and outcomes["fail"] >= 20, outcomes
-    print(f"parity battery: {len(battery)} states, {outcomes}")
-
-
-@pytest.mark.external
-def test_vendored_core_files_match_checkout():
-    core = _checkouts() / "AIPE-Core"
-    mapping = {name: ("examples/dab-10kw/engineering-state.json" if name.startswith("examples/") else f"schemas/{name}")
-               for name in VENDORED_SHA256}
-    for name, upstream in mapping.items():
-        path = core / upstream
-        if not path.is_file():
-            pytest.fail(f"AIPE-Core checkout incomplete: {path} not found")
-        normalised = path.read_bytes().replace(b"\r\n", b"\n")  # checkouts may use CRLF on Windows
-        assert hashlib.sha256(normalised).hexdigest() == VENDORED_SHA256[name], name

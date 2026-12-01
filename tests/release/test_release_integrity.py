@@ -8,6 +8,7 @@ import re
 import tomllib_shim  # noqa: F401  (see conftest: provides tomllib on Python 3.10)
 from pathlib import Path
 
+import pytest
 import yaml
 
 from aipe_magnetics_design import __version__
@@ -50,3 +51,45 @@ def test_no_api_keys_or_cloud_endpoints_in_package():
     pattern = re.compile(r"(sk-[A-Za-z0-9]{16,}|api[_-]?key\s*=\s*['\"][A-Za-z0-9]{8,}|https://api\.(openai|anthropic)\.com)")
     for path in (ROOT / "src").rglob("*.py"):
         assert not pattern.search(path.read_text(encoding="utf-8")), path
+
+
+def test_manifest_claims_no_verification_level_beyond_the_bundled_evidence():
+    """Every level claimed in ``extensions.aipe.magnetics.model_maturity`` must be backed by passing bundled evidence."""
+    from aipe_magnetics_design.verification.suite import load_bundled_registry
+
+    order = {"L0": 0, "L1": 1, "L2": 2, "L3": 3}
+    registry = load_bundled_registry()
+    extension = yaml.safe_load((ROOT / "aipe.yaml").read_text(encoding="utf-8"))["extensions"]["aipe.magnetics"]
+    claims = {key: value["verification"] for key, value in extension["model_maturity"].items()
+              if isinstance(value, dict) and value.get("verification")}
+    assert claims, "the manifest is expected to state verification levels"
+    for capability, claimed in claims.items():
+        supported = registry.highest_level(capability)
+        assert order[claimed] <= order[supported], f"{capability} claims {claimed} but the bundled evidence supports {supported}"
+    for reference in extension["verification_evidence"]:
+        assert (ROOT / reference).is_file(), reference
+
+
+@pytest.mark.external
+def test_registry_reference_validator_accepts_repository_manifest():
+    """AIPE-Registry's own validator on this ``aipe.yaml`` (the Registry is not installable, so CI checks it out)."""
+    import os
+    import subprocess
+    import sys
+
+    value = os.environ.get("AIPE_ECOSYSTEM_CHECKOUTS")
+    if not value:
+        pytest.skip("AIPE_ECOSYSTEM_CHECKOUTS not set (directory holding AIPE-Registry, AIPE-Core and AIPE-Magnetics-Database checkouts)")
+    checkouts = Path(value)
+    script = checkouts / "AIPE-Registry" / "scripts" / "validate.py"
+    others = [checkouts / "AIPE-Core" / "aipe.yaml", checkouts / "AIPE-Magnetics-Database" / "aipe.yaml"]
+    for path in (script, *others):
+        if not path.is_file():
+            pytest.fail(f"ecosystem checkout incomplete: {path} not found")
+    # the manifest set must include both declared dependencies (aipe.core, aipe.magnetics-database)
+    result = subprocess.run([sys.executable, str(script), *map(str, others), str(ROOT / "aipe.yaml")], capture_output=True, text=True)
+    assert result.stdout.strip(), result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["manifest_count"] == 3
+    errors = [item for item in payload["diagnostics"] if item["id"] == "aipe.magnetics-design" and item["severity"] == "error"]
+    assert errors == [] and result.returncode == 0, payload["diagnostics"]

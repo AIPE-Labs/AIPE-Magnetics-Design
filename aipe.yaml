@@ -9,7 +9,6 @@ maturity: prototype
 repository: https://github.com/AIPE-Labs/AIPE-Magnetics-Design
 license: MIT
 capabilities:
-  - magnetics-material-lookup
   - magnetics-material-comparison
   - magnetics-core-loss-estimation
   - magnetics-hysteresis-evaluation
@@ -20,7 +19,7 @@ capabilities:
   - magnetics-design-validation
   - magnetics-engineering-report
   - magnetics-verification-suite
-  - magnetics-mcp-server
+  - magnetics-design-mcp-server
   - magnetics-agent-plugin
   - magnetics-core-state-export
 inputs:
@@ -49,12 +48,12 @@ outputs:
     schema: "https://raw.githubusercontent.com/AIPE-Labs/AIPE-Core/v0.1.0/schemas/engineering-state.schema.json"
 dependencies:
   - {id: aipe.magnetics-database, version: 0.1.x, optional: false}  # Registry contract line (only 0.1.x exists); package: aipe-magnetics-database>=0.3,<0.4
-  - {id: aipe.core, version: 0.1.x, optional: true}
+  - {id: aipe.core, version: 0.1.x, optional: false}  # package aipe-core>=0.2,<0.3; the Registry schema does not accept 0.2.x yet
 compatibility: {core: 0.1.x, engineering_state: 0.1.x, integration: native}
 tools:
   - id: python
     name: Python
-    capabilities: [magnetics-material-lookup, magnetics-material-comparison, magnetics-core-loss-estimation, magnetics-hysteresis-evaluation, magnetics-inductor-design, magnetics-transformer-design, magnetics-waveform-informed-transformer-design, magnetics-measurement-requests, magnetics-design-validation, magnetics-engineering-report, magnetics-verification-suite, magnetics-mcp-server, magnetics-core-state-export]
+    capabilities: [magnetics-material-comparison, magnetics-core-loss-estimation, magnetics-hysteresis-evaluation, magnetics-inductor-design, magnetics-transformer-design, magnetics-waveform-informed-transformer-design, magnetics-measurement-requests, magnetics-design-validation, magnetics-engineering-report, magnetics-verification-suite, magnetics-design-mcp-server, magnetics-core-state-export]
     licence_class: open_source
     optional: false
     interfaces: [cli, python, mcp]
@@ -65,7 +64,7 @@ tools:
       - "Steinmetz/iGSE results are valid only inside the parameter-set ranges and ignore DC bias and minor loops."
   - id: mcp-python-sdk
     name: Model Context Protocol Python SDK
-    capabilities: [magnetics-mcp-server]
+    capabilities: [magnetics-design-mcp-server]
     licence_class: open_source
     optional: true
     interfaces: [mcp]
@@ -118,7 +117,6 @@ validation:
     - tests/engineering/test_design_capabilities.py
     - tests/mcp/test_server.py
     - tests/integrations/test_core_roundtrip.py
-    - tests/integrations/test_registry_manifest.py
     - tests/plugins/test_packaging.py
     # written by the release step (aipe-magnetics verify --update-bundled) together with its Markdown twin
     - docs/verification-report-v0.3.0.md
@@ -153,7 +151,7 @@ extensions:
     package: aipe-magnetics-design 0.3.0
     python: ">=3.10"
     runtime_requirements:
-      required: [aipe-magnetics-database, numpy, scipy, pydantic, jsonschema, referencing, PyYAML]
+      required: [aipe-magnetics-database, aipe-core, numpy, scipy, pydantic, jsonschema]
       optional: {hdf5: [h5py], mcp: [mcp], torch: [torch], viz: [matplotlib], mesh: [gmsh], cad: [cadquery]}
     interfaces:
       python_api: aipe_magnetics_design.api
@@ -175,8 +173,8 @@ extensions:
       aipe.magnetics.measurement_requests: {family: engineering, maturity: prototype, notes: "no verification level claimed: deterministic catalogue coverage assessment covered by pytest; no physical claim"}
     verification_evidence: [src/aipe_magnetics_design/verification/evidence/v0.3.0.json]
     optional_integrations:
-      - {id: aipe.core, kind: schema-roundtrip, status: tested-offline, notes: "Executable export/import adapter validated against pinned Core v0.1.0 schemas."}
-      - {id: aipe.registry, kind: manifest-validation, status: tested-offline}
+      - {id: aipe.core, kind: schema-roundtrip, status: tested, notes: "Executable export/import adapter; states are validated by the installed aipe-core package (Engineering State 0.1.0 is written)."}
+      - {id: aipe.registry, kind: manifest-validation, status: tested-in-ci, notes: "aipe.yaml is validated by AIPE-Registry's own validator in CI; no copy of the Registry schema is kept here."}
       - {id: upb-lea/mag-net-hub, kind: model-backend, status: optional, license: MIT}
       - {id: upb-lea/materialdatabase, kind: source-adapter, status: optional, license: GPL-3.0, notes: "No code copied; user checkout or on-demand download."}
       - {id: PrincetonUniversity/magnet, kind: source-adapter, status: optional, license: MIT}

@@ -58,7 +58,11 @@ has only such a record is listed as not evaluable with that reason.
    only case it has been measured on, the detailed total loss of the 27 pairs with a feasible design was 1.15 to 1.64
    times the estimate, and the order of the pairs was nearly the same. A pair is kept for the detailed evaluation when
    its estimate is within a factor 1.55 of the best estimate (that band, slightly widened: 1.70 / 1.10), so a pair
-   cannot be cut while it could still be the best design. `screen_keep` (default 30) is only a cap; the result
+   cannot be cut while it could still be the best design. The band is checked inside every run: when the detailed
+   result of a kept pair lies outside it, the band is widened to the observed ratios, the pairs the wider margin
+   admits are evaluated too, and the result reports `band_used`, `band_widened` and the observed ratio. A band
+   measured on one litz, loss-limited 100 kHz case is not expected to hold for foil, a flux-limited design or a
+   50 Hz inductor with ripple. `screen_keep` (default 30) is only a cap; the result
    says whether it cut anything (`cut_by_screen_keep`) and how many pairs were offered, dropped, within the margin
    and evaluated. An earlier version cut by count on a cruder estimate and dropped N87 on E 70/33/32, which finishes
    second, 0.1 W behind the leader.
@@ -69,7 +73,10 @@ has only such a record is listed as not evaluable with that reason.
 6. **A stated criterion for unresolved choices, not applied.** `data.selection_resolution.assumption_dependence`
    gives, for each leading candidate, how far its total loss moves when the second loss description is used and
    when the core dimensions go to the unfavourable end of their tolerances, and names the candidate that moves
-   least. A candidate with no second loss description is marked as unknown, not as zero. The selection itself is
+   least. A candidate with no second loss description is marked as unknown, not as zero. The criterion is not applied
+   automatically because its two terms are of different kinds: the tolerance term is a real spread of a physical
+   part, while agreement between two loss fits is not evidence that either is right (two fits to the same data
+   agree and can both be wrong). The selection itself is
    still the lowest total loss under the ranking class; the criterion is information for whoever decides.
 7. **No invented thermal data.** The Database stores a core thermal conductivity for the two ferrite classes only.
    A candidate of another class has its thermal step reported as not evaluated, is listed in

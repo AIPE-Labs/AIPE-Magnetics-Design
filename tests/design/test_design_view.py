@@ -161,3 +161,23 @@ def test_material_class_without_stored_conductivity_stays_visible_or_takes_a_cal
     supplied = api.design_transformer_from_waveforms(**request, thermal={"core_thermal_conductivity": {"value": 10, "unit": "W/m/K"}})
     assert any(a.id == "core_thermal_conductivity" for a in supplied.assumptions)
     assert not supplied.data.get("candidates_without_thermal_check")
+
+
+def test_screening_band_is_checked_in_the_run_and_widened_when_it_does_not_hold(monkeypatch):
+    import aipe_magnetics_design.design.transformers.waveform_informed as wd
+    normal = api.design_transformer_from_waveforms(**DAB, data_source="design_view")
+    screening = normal.data["search"]["screening"]
+    assert screening["band_widened"] is False and screening["band_used"] == screening["band_assumed"]
+    ratio = screening["detailed_to_estimate_ratio"]
+    assert screening["band_used"][0] <= ratio["min"] <= ratio["max"] <= screening["band_used"][1] and ratio["pairs"] >= 10
+    # a band that is too narrow for this case: the run notices, widens the margin and evaluates the pairs the wider margin admits
+    monkeypatch.setattr(wd, "SCREEN_ESTIMATE_BAND", (1.25, 1.35))
+    monkeypatch.setattr(wd, "SCREEN_MARGIN", 1.35 / 1.25)
+    narrow = api.design_transformer_from_waveforms(**DAB, data_source="design_view")
+    after = narrow.data["search"]["screening"]
+    assert after["band_widened"] is True and after["band_used"][1] > 1.35 and after["band_used"][0] <= 1.25
+    # the narrow margin alone admits only the first few pairs; the widened one admits more, and they were evaluated
+    within_narrow = sum(1 for row in screening["kept"] if row["estimate_W"] <= screening["kept"][0]["estimate_W"] * 1.35 / 1.25)
+    assert after["pairs_kept"] > within_narrow and any(w.code == "screening_band_widened" for w in narrow.warnings)
+    assert f"the best {after['pairs_kept']} were evaluated" in next(a.statement for a in narrow.assumptions if a.id == "screening")
+    assert [c["id"] for c in narrow.data["candidates"][:3]] == [c["id"] for c in normal.data["candidates"][:3]]

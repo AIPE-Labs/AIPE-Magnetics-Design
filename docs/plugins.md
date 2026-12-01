@@ -2,7 +2,7 @@
 
 > 0.3: the design plugin is `aipe-magnetics-design` (this repository). The data-only plugin `aipe-magnetics-database`
 > lives in AIPE-Magnetics-Database; install both for data lookup plus design. No host run (`claude plugin validate`, Codex installation) has been
-> recorded for 0.3.0; the structural checks in `tests/plugins` pass.
+> recorded for 0.3.0 or 0.4.0; the structural checks in `tests/plugins` pass.
 
 Both plugins are thin: they ship the same five skills and the same `.mcp.json` that starts the
 local `aipe-magnetics-design` MCP server. **All engineering numbers come from the Python engine**; the
@@ -27,7 +27,8 @@ Skills: `magnetic-material-analysis`, `inductor-design`, `transformer-design`,
 
 ```sh
 python -m pip install "aipe-magnetics-database @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Database.git@v0.3.0"
-python -m pip install "aipe-magnetics-design[mcp] @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Design.git@v0.3.0"
+python -m pip install "aipe-core[validation] @ git+https://github.com/AIPE-Labs/AIPE-Core.git@v0.2.0"
+python -m pip install "aipe-magnetics-design[mcp] @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Design.git@v0.4.0"
 # or from a checkout:
 python -m pip install -e ".[mcp]"
 python -m aipe_magnetics_design.mcp.server --self-test   # prints the tool list and exits 0

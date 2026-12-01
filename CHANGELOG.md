@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.4.0 — 2026-12-01
+
+Structure release. No design, loss or verification number changes; `demo dab-10kw` gives the same
+E 65/32/27, 21 : 10, 39.22 W.
+
+### Changed
+
+- **AIPE-Core is a dependency** (`aipe-core[validation]>=0.2,<0.3`). `integrations.aipe_core.state` is a thin
+  layer over the package; `validate_engineering_state`, `load_state`, `state_validator` and
+  `load_core_example` keep their names. Exported states are still Engineering State 0.1.0.
+- Manifest: the server capability is `magnetics-design-mcp-server` (was `magnetics-mcp-server`);
+  `magnetics-material-lookup` is no longer declared, it belongs to AIPE-Magnetics-Database; `aipe.core` is a
+  required dependency. Compatibility fields stay at `0.1.x` until the Registry schema accepts `0.2.x`.
+- Runtime dependencies `referencing` and `PyYAML` dropped (PyYAML is a development dependency).
+- An unsupported `schema_version` in a state is now reported by Core against its current schema
+  (`'0.2.0' was expected`) instead of `'0.1.0'`.
+
+### Removed
+
+- The private copy of the Core schemas, their hash pins, the ported validator and the command
+  `python -m aipe_magnetics_design.integrations.aipe_core` (use `aipe-core validate`). Removed names:
+  `CORE_COMMIT`, `VENDORED_SHA256`, `SCHEMA_DIR`, `core_schema_ids`, `load_core_schemas`, `vendored_files`,
+  `verify_vendored_integrity`; `CORE_PACKAGE_VERSION` replaces the commit pin.
+- `integrations.aipe_registry` (schema copy and re-implemented manifest validator) and the two verification
+  checks `integration.registry-manifest-*`. AIPE-Registry's own validator runs on `aipe.yaml` in CI; the rule
+  that no claimed verification level exceeds the bundled evidence is a release test. The bundled evidence has
+  56 checks (was 58).
+- `aipe_magnetics_design.workflows` is no longer part of the package. The FEA / thermal-FE / CAD workflow is the
+  example `examples/fea_workflow/dab_transformer_workflow.py`, with its smoke test kept. Orchestration across
+  repositories belongs to AIPE-Workflows.
+- Dead code: `design.inductors.gapped` and `InductorSpec` (imported by nothing; the API uses
+  `engineering.inductor`), and the unreferenced functions `formulas.field_strength`,
+  `formulas.core_loss_from_density`, `formulas.rms_of_triangular_current`, `saturation.screening_to_json`,
+  `winding.winding_to_json`, `conductors.round_for_area`, `primitives.mesh_volume`,
+  `cad_cadquery.step_volumes`, `torch_backend.numpy_to_state_dict`, `suite.bundled_evidence_available`.
+
+### Added
+
+- Release workflow: after CI succeeds on `main`, a version that has a changelog section and no tag is tagged
+  and published as a GitHub Release with that section as notes.
+
+### Unchanged on purpose
+
+- The `aipe_magnetics` import name remains a deprecation shim until 0.5.
+
 
 ## 0.3.0 — 2026-11-27
 

@@ -4,9 +4,9 @@
 
 | Contract | Version | How it is satisfied |
 | --- | --- | --- |
-| AIPE-Core Engineering State | `0.1.0` (schemas pinned by commit in `src/aipe_magnetics_design/integrations/aipe_core/schemas/v0.1.0/NOTICE.md`) | executable export/import adapter + offline contract validator (`aipe_magnetics_design.integrations.aipe_core`) |
-| AIPE Magnetic Data Schema | `0.2.0` (this repository, independent of the Core version) | `aipe_magnetics_database.data.records` / `schemas/v0.2` |
-| AIPE-Registry capability manifest | `0.1.0` (`aipe.yaml`) | validated offline against the pinned Registry schema (`aipe_magnetics_design.integrations.aipe_registry`) and with the Registry's own validator in the ecosystem check |
+| AIPE-Core Engineering State | written: `0.1.0`; validated by the installed `aipe-core` package (`>=0.2,<0.3`, which accepts 0.1.0 and 0.2.0 states) | executable export/import adapter (`aipe_magnetics_design.integrations.aipe_core`); no copy of a Core schema is kept here |
+| AIPE Magnetic Data Schema | `0.2.0` (AIPE-Magnetics-Database, independent of the Core version) | `aipe_magnetics_database.data.records` |
+| AIPE-Registry capability manifest | `0.1.0` (`aipe.yaml`) | validated by AIPE-Registry's own validator in CI (the Registry is not an installable package) |
 
 `aipe.yaml` declares `compatibility.integration: native` because the round trip below is implemented
 and tested; v0.1 was `mapped` (documentation only). The Registry schema is closed
@@ -14,10 +14,9 @@ and tested; v0.1 was `mapped` (documentation only). The Registry schema is close
 interfaces, optional integrations, engineering limitations, standalone-operation guarantees) lives
 under `extensions["aipe.magnetics"]`.
 
-**Logical schema compatibility versus runtime installation:** Core and Registry are *schema and
-contract* dependencies. Nothing at runtime needs an AIPE-Core checkout, an AIPE-Registry service, an
-orchestrator or another domain expert. `aipe.yaml` therefore lists `aipe.core` as an *optional*
-dependency; the pinned schema copies make the compatibility tests self-contained and offline.
+**Dependencies:** `aipe-core` is a required Python dependency (validation of every exported state). Nothing at
+runtime needs an AIPE-Registry service, an orchestrator or another domain expert. The manifest's compatibility
+fields stay at `0.1.x` until the Registry schema accepts `0.2.x`.
 
 ## Round trip (tested)
 
@@ -30,7 +29,7 @@ MagneticComponentSummary  (id, role, kind, design_status, turns_ratio / inductan
    │  to_engineering_state(summary, created_at=..., project_id=..., requirements=...)
    ▼
 Core Engineering State 0.1.0 (project, requirements with operating point, converter, magnetics[1], evidence[], validation)
-   │  validate_engineering_state(state) == []        <- offline, same checks as Core's scripts/validate.py
+   │  validate_engineering_state(state) == []        <- aipe_core.validate_state
    │  from_engineering_state(state) -> [MagneticComponentSummary]   (equal to the input summary)
    │  extract_requirements(state) -> design inputs
    ▼
@@ -54,15 +53,13 @@ The adapter never promotes an assumption to a measurement, never sets `validatio
 analytical evidence is supplied. The demonstration writes the exported state to
 `reports/demo/dab-10kw-engineering-state.json`.
 
-## Ecosystem check with the real validators
+## Checks with the released validators
 
-`tests/integrations` contain optional tests (marker `external`) that run AIPE-Core's
-`scripts/validate.py` and AIPE-Registry's `scripts/validate.py` as subprocesses when
-`AIPE_ECOSYSTEM_CHECKOUTS=<dir containing AIPE-Core and AIPE-Registry>` is set. They are skipped with
-an explicit reason otherwise. Nothing in this repository's offline checks executes them: whether the
-real validators were run for v0.2.0, with which Core/Registry checkout commits and with what output, is
-recorded only in the maintainer's release record `docs/release-verification-v0.2.0.md` (items that were
-not run are marked as such there; the command is
-`AIPE_ECOSYSTEM_CHECKOUTS=<dir> python -m pytest -m external tests/integrations`). The offline
-re-implementation of the Registry acceptance check (`integration.registry-manifest-accepted`) fails
-closed until the bundled evidence file and every referenced document exist.
+- Every exported state is validated by `aipe_core.validate_state` in the tests and in the verification check
+  `integration.core-roundtrip`. Command line: `aipe-core validate <state.json>`.
+- `tests/release/test_release_integrity.py::test_registry_reference_validator_accepts_repository_manifest`
+  (marker `external`) runs AIPE-Registry's `scripts/validate.py` on `aipe.yaml` together with the Core and
+  Database manifests when `AIPE_ECOSYSTEM_CHECKOUTS=<dir containing AIPE-Registry, AIPE-Core and
+  AIPE-Magnetics-Database>` is set. The CI job `ecosystem` checks the three repositories out at tagged releases
+  and fails if the test skips.
+- The same test file checks that no verification level claimed in `aipe.yaml` exceeds the bundled evidence.

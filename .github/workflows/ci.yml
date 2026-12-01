@@ -11,7 +11,8 @@ permissions:
 env:
   DATABASE_REQUIREMENT: "aipe-magnetics-database @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Database.git@v0.3.0"
   DATABASE_REF: v0.3.0
-  CORE_REF: v0.1.0
+  CORE_REQUIREMENT: "aipe-core[validation] @ git+https://github.com/AIPE-Labs/AIPE-Core.git@v0.2.0"
+  CORE_REF: v0.2.0
   REGISTRY_REF: v0.1.0
 
 jobs:
@@ -29,10 +30,10 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: pip
-      - name: Install AIPE-Magnetics-Database (tagged release)
+      - name: Install AIPE-Magnetics-Database and AIPE-Core (tagged releases)
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "${{ env.DATABASE_REQUIREMENT }}"
+          python -m pip install "${{ env.DATABASE_REQUIREMENT }}" "${{ env.CORE_REQUIREMENT }}"
       - name: Install package with development extras
         run: python -m pip install -e ".[dev]"
       - name: Unit, model, design, API, MCP, plugin and integration tests
@@ -52,7 +53,7 @@ jobs:
           path: reports/
 
   ecosystem:
-    name: released AIPE-Core / AIPE-Registry validators accept this repository
+    name: released AIPE-Registry validator accepts aipe.yaml
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -65,12 +66,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install "${{ env.DATABASE_REQUIREMENT }}"
+      - run: python -m pip install "${{ env.DATABASE_REQUIREMENT }}" "${{ env.CORE_REQUIREMENT }}"
       - run: python -m pip install -e ".[dev]"
-      - name: External tests against the released validators and schemas (must run, not skip)
+      - name: External test against the released Registry validator (must run, not skip)
         run: |
-          python -m pytest -q -m external tests/integrations -rs | tee external.log
-          ! grep -q "AIPE_ECOSYSTEM_CHECKOUTS not set" external.log
+          python -m pytest -q -m external tests/release -rs | tee external.log
+          ! grep -q "SKIPPED" external.log
         env:
           AIPE_ECOSYSTEM_CHECKOUTS: ${{ github.workspace }}/ecosystem
 
@@ -82,6 +83,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install "${{ env.DATABASE_REQUIREMENT }}"
+      - run: python -m pip install "${{ env.DATABASE_REQUIREMENT }}" "${{ env.CORE_REQUIREMENT }}"
       - run: python -m pip install -e ".[dev]"
       - run: python -m pytest -q tests/plugins

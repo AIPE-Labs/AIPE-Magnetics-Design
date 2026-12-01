@@ -1,4 +1,13 @@
-"""End-to-end workflow, case 1: 10 kW / 800 V : 400 V / 100 kHz dual-active-bridge transformer.
+#!/usr/bin/env python3
+"""Example: FEA / thermal-FE / CAD workflow for the 10 kW / 800 V : 400 V / 100 kHz dual-active-bridge transformer.
+
+This is an example, not part of the installed package. Orchestrating a converter design across repositories is the
+job of AIPE-Workflows; this script shows what the built-in fast models of AIPE-Magnetics-Design (analytical
+candidates, 2-D magnetostatic / harmonic FE, 2.5-D thermal FE, parametric geometry) produce on their own. It is
+experimental: one smoke test runs it, its field and thermal numbers are compared with no external reference, and
+it selects 20 : 10 turns where the public API designs select 21 : 10.
+
+    python examples/fea_workflow/dab_transformer_workflow.py --output reports/fea-workflow --created-at 2026-12-01T00:00:00Z
 
 Steps (each recorded in the Magnetic Engineering State and the report):
 
@@ -22,10 +31,13 @@ Steps (each recorded in the Magnetic Engineering State and the report):
 from __future__ import annotations
 
 import math
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
+
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 
 from aipe_magnetics_design import __version__
 from aipe_magnetics_design.design.common import core_candidates, material_contexts
@@ -51,7 +63,7 @@ from aipe_magnetics_design.state.model import (
     VerificationRecord,
     Waveform,
 )
-from aipe_magnetics_design.workflows import common as wc
+import workflow_common as wc  # sibling module of this example
 
 V02_BASELINE = {"core": "core.tdk-e65-32-27", "material": "N87", "n1": 21, "n2": 10, "strand_diameter": 0.1e-3, "current_density": 4e6,
                 "arrangement": "P-S", "reported": {"total_loss_W": 39.2, "core_loss_W": 21.5, "copper_loss_W": 17.7, "flux_density_peak_T": 0.178,
@@ -651,3 +663,21 @@ def render_verification_report(state: MagneticEngineeringState, checks: list[dic
 
 
 __all__ = ["V02_BASELINE", "WorkflowOptions", "WorkflowResult", "build_verification_record", "render_dab_report", "run_dab_workflow"]
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--output", type=Path, required=True, help="directory for the artifacts")
+    parser.add_argument("--created-at", required=True, help="RFC 3339 timestamp of this run (never invented by the workflow)")
+    args = parser.parse_args(argv)
+    result = run_dab_workflow(args.output, options=WorkflowOptions(created_at=args.created_at, log=print))
+    print(f"status: {result.status}; selected: {result.summary.get('selected') if result.summary else None}")
+    for message in result.errors:
+        print(f"  note: {message}")
+    return 0 if result.status in ("ok", "ok_with_warnings") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -246,5 +246,3 @@ def design_winding(*, turns: int, current_rms: float, frequency: float, mean_tur
         assumptions=assumptions, limitations=limitations, warnings=warnings, sources=sources)
 
 
-def winding_to_json(design: WindingDesign) -> dict[str, Any]:
-    return design.model_dump(mode="json", exclude_none=True)

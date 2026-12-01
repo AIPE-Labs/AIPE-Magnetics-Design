@@ -107,8 +107,4 @@ def litz_for_area(area: float, strand_diameter: float) -> ConductorSpec:
     return ConductorSpec(kind="litz", strand_diameter=strand_diameter, strand_count=n)
 
 
-def round_for_area(area: float) -> ConductorSpec:
-    return ConductorSpec(kind="round", bare_diameter=2.0 * math.sqrt(area / math.pi))
-
-
-__all__ = ["ConductorKind", "ConductorSpec", "DEFAULT_ENAMEL_BUILD", "DEFAULT_LITZ_PACKING", "litz_for_area", "round_for_area"]
+__all__ = ["ConductorKind", "ConductorSpec", "DEFAULT_ENAMEL_BUILD", "DEFAULT_LITZ_PACKING", "litz_for_area"]

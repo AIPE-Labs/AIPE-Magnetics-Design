@@ -223,11 +223,6 @@ def bundled_evidence_path() -> Path:
     return Path(__file__).resolve().parent / "evidence" / f"v{__version__}.json"
 
 
-def bundled_evidence_available() -> bool:
-    """True when the committed evidence file for this version exists."""
-    return bundled_evidence_path().exists()
-
-
 def load_bundled_registry() -> VerificationRegistry:
     """The bundled evidence registry; when the file is missing, an *empty* registry that says so in every status.
 

@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "AIPE Magnetics: standalone magnetic engineering expert (materials, core loss, inductor and transformer design, verification) for Claude Code and Codex.",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "plugins": [
     {
       "name": "aipe-magnetics-design",
       "source": "./plugins/claude/aipe-magnetics-design",
       "description": "Magnetic material analysis, inductor design, transformer design, loss modelling and engineering review backed by the aipe-magnetics-design Python engine and its local MCP server.",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "category": "engineering",
       "tags": ["magnetics", "power-electronics", "transformer", "inductor", "core-loss", "mcp"]
     }

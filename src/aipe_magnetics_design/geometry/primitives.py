@@ -360,13 +360,5 @@ def solid_triangles(solid: Solid, arc_segments: int = 8) -> list[tuple[Point3, P
     return tris
 
 
-def mesh_volume(tris: list[tuple[Point3, Point3, Point3]]) -> float:
-    """Signed volume of a closed triangle surface (divergence theorem); positive for outward orientation."""
-    v = 0.0
-    for a, b, c in tris:
-        v += float(np.dot(a, np.cross(b, c))) / 6.0
-    return v
-
-
-__all__ = ["ExtrudedProfile", "Face", "RoundedRectRing", "Solid", "face_normal", "mesh_volume", "polygon_area",
+__all__ = ["ExtrudedProfile", "Face", "RoundedRectRing", "Solid", "face_normal", "polygon_area",
            "solid_triangles", "triangulate_face"]

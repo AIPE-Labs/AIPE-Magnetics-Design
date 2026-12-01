@@ -99,11 +99,6 @@ def flux_density_from_current(inductance: float, current: float, turns: int, are
     return _positive("inductance", inductance) * _nonnegative("current", current) / (_turns(turns) * _positive("area", area))
 
 
-def field_strength(turns: int, current: float, path_length: float) -> float:
-    """Ampere's law around the mean magnetic path of an ungapped core: ``H = N I / l_e``."""
-    return _turns(turns) * _nonnegative("current", current) / _positive("path_length", path_length)
-
-
 # -------------------------------------------------------------------------------------------------
 # Gapped inductors (reluctance model, no fringing)
 # -------------------------------------------------------------------------------------------------
@@ -237,11 +232,6 @@ def window_fill(turns: int, conductor_area: float, window_area: float) -> float:
 # -------------------------------------------------------------------------------------------------
 # Core loss and screening helpers
 # -------------------------------------------------------------------------------------------------
-def core_loss_from_density(loss_density: float, effective_volume: float) -> float:
-    """``P = P_v V_e``."""
-    return _nonnegative("loss_density", loss_density) * _positive("effective_volume", effective_volume)
-
-
 def saturation_margin(flux_density_peak: float, saturation_flux_density: float) -> float:
     """``1 - B_pk / B_sat`` (negative when saturated)."""
     return 1.0 - _nonnegative("flux_density_peak", flux_density_peak) / _positive("saturation_flux_density", saturation_flux_density)
@@ -250,11 +240,6 @@ def saturation_margin(flux_density_peak: float, saturation_flux_density: float) 
 def rms_of_square_current(current_peak: float, duty: float = 0.5) -> float:
     """RMS of a bipolar square current with amplitude ``I`` conducting ``2*duty`` of the period."""
     return _positive("current_peak", current_peak) * math.sqrt(2.0 * _duty(duty))
-
-
-def rms_of_triangular_current(current_peak: float) -> float:
-    """RMS of a symmetric triangular current of amplitude ``I_pk``: ``I_pk / sqrt(3)``."""
-    return _positive("current_peak", current_peak) / math.sqrt(3.0)
 
 
 def dab_primary_rms_current_square_approximation(power: float, voltage: float) -> float:

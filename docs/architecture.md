@@ -3,7 +3,7 @@
 Since 0.3 the former single repository is split in two. **AIPE-Magnetics-Database** (`aipe_magnetics_database`) owns the
 data standard, records, catalogues, importers, source adapters and read-only queries. **AIPE-Magnetics-Design**
 (`aipe_magnetics_design`, this repository) owns models, engineering calculations, design, geometry, simulation,
-optimisation, verification, workflows and the design API / CLI / MCP server. Design depends on the Database;
+optimisation, verification and the design API / CLI / MCP server. Design depends on the Database;
 the Database never imports Design. Design reads data only through `aipe_magnetics_design.data_access`, and
 `common` / `data` in the diagram below are now the Database's modules. Within Design the layering is unchanged:
 one Python package with thin interaction layers around it. The rule that shapes everything: **mathematics never depends on an AI host**.
@@ -35,7 +35,7 @@ that API.
         │ schema · migrate · units ·    │   ┌─────────────────────────┐
         │ hdf5 waveforms · catalog ·    │   │ integrations/           │
         │ importers · source adapters   │   │ aipe_core (round trip)  │
-        └───────────────────────────────┘   │ aipe_registry (manifest)│
+        └───────────────────────────────┘   │ (validation: aipe-core) │
                                             └─────────────────────────┘
 ```
 

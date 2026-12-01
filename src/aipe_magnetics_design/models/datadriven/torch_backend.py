@@ -12,8 +12,8 @@ Conventions
   execute, and loaded with ``strict=True`` into a module built from the :class:`ArchitectureSpec`
   by :func:`build_module` (``ann``: ``layers.{i}`` ``nn.Linear`` stack; ``lstm``: ``nn.LSTM(batch_first=True)``
   named ``lstm`` plus a ``head.{i}`` ``nn.Linear`` stack). Parameter names therefore coincide with
-  the numpy backend's parameter dictionary, and :func:`state_dict_to_numpy` /
-  :func:`numpy_to_state_dict` convert between the two without any renaming.
+  the numpy backend's parameter dictionary, and :func:`state_dict_to_numpy`
+  converts to it without any renaming.
 * ``torchscript``: ``torch.jit.load`` of an exported program. Because this executes the archive,
   :class:`DataDrivenModel` refuses TorchScript bundles that carry no SHA-256 digest. The
   ``transformer`` family is served only through this path in v0.2.
@@ -144,12 +144,6 @@ def state_dict_to_numpy(state_dict: Mapping[str, Any]) -> dict[str, np.ndarray]:
     return {name: np.asarray(tensor.detach().cpu().numpy(), dtype=np.float64) for name, tensor in state_dict.items()}
 
 
-def numpy_to_state_dict(params: Mapping[str, np.ndarray], torch: Any | None = None, dtype: str = "float64") -> dict[str, Any]:
-    torch = torch or import_torch()
-    return {name: torch.as_tensor(np.asarray(array, dtype=np.float64)).to(_torch_dtype(torch, dtype))
-            for name, array in params.items()}
-
-
 def save_state_dict(module_or_state_dict: Any, path: str | Path, torch: Any | None = None) -> Path:
     """``torch.save`` of a plain tensor state dict (loadable with ``weights_only=True``)."""
     torch = torch or import_torch()
@@ -249,5 +243,5 @@ class TorchBackend:
         return unstack_outputs(spec, y)
 
 
-__all__ = ["TORCH_INSTALL_HINT", "TorchBackend", "build_module", "import_torch", "numpy_to_state_dict",
+__all__ = ["TORCH_INSTALL_HINT", "TorchBackend", "build_module", "import_torch",
            "save_state_dict", "state_dict_to_numpy", "torch_available"]

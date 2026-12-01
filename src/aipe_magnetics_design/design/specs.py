@@ -1,7 +1,7 @@
 """Engineering specifications of the Design workflows, with explicit assumptions and open questions.
 
 A specification is a validated pydantic model whose fields carry SI values. Fields the brief does not define have
-*documented* defaults; :meth:`DABTransformerSpec.assumption_report` / :meth:`InductorSpec.assumption_report` list
+*documented* defaults; :meth:`DABTransformerSpec.assumption_report` list
 every value that was assumed rather than specified, and the questions that must be answered before the design can
 be qualified (waveform / modulation, operating range, isolation, cooling). ``strict=True`` turns unanswered
 critical questions into a rejection instead of an assumption.
@@ -188,86 +188,4 @@ class DABTransformerSpec(BaseModel):
                 "critical_open": [q["field"] for q in questions if q["critical"]]}
 
 
-class InductorSpec(BaseModel):
-    """Gapped high-frequency inductor specification (buck-type operating point by default)."""
-
-    model_config = ConfigDict(extra="forbid")
-    name: str = "buck-inductor"
-    inductance: float = 100e-6
-    dc_current: float = 20.0
-    frequency: float = 100e3
-    topology: Literal["buck", "boost", "given_ripple"] = "buck"
-    v_in: float | None = 400.0
-    v_out: float | None = 200.0
-    ripple_peak_to_peak: float | None = Field(default=None, description="A (topology='given_ripple')")
-    duty: float | None = Field(default=None, description="rising fraction of the ripple; derived for buck/boost")
-    cooling: CoolingSpec = Field(default_factory=lambda: CoolingSpec(mode="natural"))
-    limits: Limits = Field(default_factory=Limits)
-    space: DesignSpace = Field(default_factory=lambda: DesignSpace(conductors=["round", "foil"], arrangements=["L"]))
-    specified: list[str] = Field(default_factory=lambda: ["inductance", "dc_current", "frequency", "topology", "v_in", "v_out"])
-
-    @field_validator("inductance", mode="before")
-    @classmethod
-    def _l(cls, v: Any) -> float:
-        return _si(v, "H", "inductance")
-
-    @field_validator("dc_current", mode="before")
-    @classmethod
-    def _i(cls, v: Any) -> float:
-        return _si(v, "A", "dc_current")
-
-    @field_validator("frequency", mode="before")
-    @classmethod
-    def _f(cls, v: Any) -> float:
-        return _si(v, "Hz", "frequency")
-
-    @model_validator(mode="after")
-    def _rules(self) -> "InductorSpec":
-        if self.topology in ("buck", "boost"):
-            if not (self.v_in and self.v_out):
-                raise ValueError(f"{self.topology} needs v_in and v_out")
-            if self.topology == "buck" and not self.v_out < self.v_in:
-                raise ValueError("buck needs v_out < v_in")
-            if self.topology == "boost" and not self.v_out > self.v_in:
-                raise ValueError("boost needs v_out > v_in")
-        elif self.ripple_peak_to_peak is None or self.duty is None:
-            raise ValueError("given_ripple needs ripple_peak_to_peak and duty")
-        return self
-
-    def duty_cycle(self) -> float:
-        if self.topology == "buck":
-            return self.v_out / self.v_in  # type: ignore[operator]
-        if self.topology == "boost":
-            return 1.0 - self.v_in / self.v_out  # type: ignore[operator]
-        return float(self.duty)  # type: ignore[arg-type]
-
-    def ripple(self, frequency: float | None = None, inductance: float | None = None) -> float:
-        f = frequency or self.frequency
-        L = inductance or self.inductance
-        d = self.duty_cycle()
-        if self.topology == "buck":
-            return (self.v_in - self.v_out) * d / (L * f)  # type: ignore[operator]
-        if self.topology == "boost":
-            return self.v_in * d / (L * f)  # type: ignore[operator]
-        return float(self.ripple_peak_to_peak) * self.frequency / f * self.inductance / L  # type: ignore[arg-type]
-
-    def current_waveform(self, frequency: float | None = None, inductance: float | None = None):
-        from aipe_magnetics_design.engineering.periodic import triangular
-        return triangular(self.ripple(frequency, inductance), self.duty_cycle(), self.dc_current, unit="A", label="inductor current")
-
-    def assumption_report(self) -> dict[str, Any]:
-        assumed, questions = [], []
-        if "cooling" not in self.specified:
-            assumed.append({"field": "cooling", "statement": f"{self.cooling.mode} cooling, ambient {self.cooling.ambient - 273.15:.0f} degC",
-                            "critical": True})
-            questions.append({"field": "cooling", "question": "What cooling and ambient temperature apply?", "critical": True,
-                              "assumed_answer": assumed[-1]["statement"]})
-        assumed.append({"field": "operating_point", "statement": f"continuous conduction, steady state at I_dc = {self.dc_current:g} A, "
-                        f"ripple from the {self.topology} relation at the switching frequency", "critical": False})
-        assumed.append({"field": "limits", "statement": f"L within +-{self.limits.inductance_tolerance:.0%} at low current, L(I_pk) >= "
-                        f"{self.limits.min_inductance_at_peak:.0%} L, hot spot <= {self.limits.max_winding_hotspot - 273.15:.0f} degC",
-                        "critical": False})
-        return {"assumed": assumed, "open_questions": questions, "critical_open": [q["field"] for q in questions if q["critical"]]}
-
-
-__all__ = ["CoolingSpec", "DABTransformerSpec", "DesignSpace", "InductorSpec", "IsolationSpec", "Limits"]
+__all__ = ["CoolingSpec", "DABTransformerSpec", "DesignSpace", "IsolationSpec", "Limits"]

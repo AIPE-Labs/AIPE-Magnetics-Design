@@ -96,5 +96,3 @@ def screen_saturation(*, flux_density_peak: float, temperature: float, material:
                                assumptions=assumptions, limitations=limitations, warnings=warnings)
 
 
-def screening_to_json(screening: SaturationScreening) -> dict[str, Any]:
-    return screening.model_dump(mode="json", exclude_none=True)

@@ -1,11 +1,16 @@
-"""The DAB workflow records only what it executed: caller-supplied timestamps and verification levels that follow from the checks."""
+"""The example FEA workflow (examples/fea_workflow) records only what it executed: caller-supplied timestamps and verification levels that follow from the checks."""
 
 from __future__ import annotations
+
+import sys
+from pathlib import Path
 
 import pytest
 
 from aipe_magnetics_database.common.errors import InvalidInputError
-from aipe_magnetics_design.workflows.dab_transformer import WorkflowOptions, build_verification_record, run_dab_workflow
+EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "fea_workflow"
+sys.path.insert(0, str(EXAMPLE))
+from dab_transformer_workflow import WorkflowOptions, build_verification_record, run_dab_workflow  # noqa: E402
 
 PASSING = [{"kind": "detailed_constraints", "id": "detailed-constraints", "status": "pass", "violations": []},
            {"kind": "energy_balance", "id": "thermal-energy-balance", "status": "pass", "value": 1e-9},
@@ -24,7 +29,7 @@ def test_software_schema_level_follows_the_executed_validation():
     failed = build_verification_record(PASSING, schema_validated=False)
     assert _level(failed, "software_schema").status == "failed"
     for record in (pending, passed, failed):
-        assert "release-verification-v0.3.0" not in " ".join(lvl.statement for lvl in record.levels)
+        assert "release-verification-v" not in " ".join(lvl.statement for lvl in record.levels)
 
 
 def test_numerical_level_is_never_claimed_passed_from_self_checks():

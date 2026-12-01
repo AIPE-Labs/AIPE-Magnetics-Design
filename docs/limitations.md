@@ -3,8 +3,8 @@
 * `design_transformer` is analytical sizing with the `P / V` square-current approximation; the
   waveform-informed design adds exact waveform RMS / harmonics, 1-D leakage, per-layer Dowell and a
   network / lumped thermal estimate, still without finite-element, insulation or manufacturing analysis
-  (the FEA / thermal-FE / CAD workflow layer in `workflows/`, `simulation/` and `geometry/` is experimental: it has
-  no CLI, API or MCP entry point, no evidence record and a single smoke test). Results are design
+  (the FEA / thermal-FE / CAD models in `simulation/` and `geometry/` are experimental: they are driven only by the
+  example `examples/fea_workflow/`, have no CLI, API or MCP entry point, no evidence record and a single smoke test). Results are design
   estimates with explicit assumptions.
 * Core-loss models need a parameter set covering the operating temperature, frequency and flux
   density. `estimate_core_loss` and `evaluate_hysteresis` reject a point outside that window by default; the design

@@ -12,7 +12,7 @@ example, dead code was removed. The record for 0.3.0 is in the Git history at ta
 | Command | Result |
 | --- | --- |
 | `python -m pytest -q` | **690 passed, 3 skipped** with `AIPE_ECOSYSTEM_CHECKOUTS` set. Skips: executed converter waveform file not supplied (2), `magnethub` not installed (1). 70 tests fewer than 0.3.0: the tests of the removed Registry copy and of the vendored Core files. |
-| `python -m pytest -q -m external tests/release` | **1 passed**: AIPE-Registry's `scripts/validate.py` (v0.1.0) accepts `aipe.yaml` together with the Core v0.2.0 and Database v0.3.0 manifests; one `duplicate_capability` warning (`magnetics-agent-plugin`, also declared by the Database). |
+| `python -m pytest -q -m external tests/release` | **1 passed**: AIPE-Registry's `scripts/validate.py` (v0.1.0) accepts `aipe.yaml` together with the Core v0.2.0 and Database v0.3.0 manifests; no diagnostics. |
 | `aipe-magnetics-design verify --update-bundled`, then `--check-bundled` | **56 checks, 56 passed**; `bundled evidence matches this run`. The 54 checks that also existed in 0.3.0 pass as before; the two Registry checks were removed with the code they tested. |
 | `aipe-magnetics-design demo dab-10kw` | E 65/32/27, **21 : 10 turns, core 21.54 W + copper 17.68 W = 39.22 W**: identical to 0.3.0 |
 | `python examples/database_to_design.py` | unchanged (77,304.6 W/m^3 at 100 kHz / 100 mT) |

@@ -10,7 +10,8 @@ E 65/32/27, 21 : 10, 39.22 W.
 - **AIPE-Core is a dependency** (`aipe-core[validation]>=0.2,<0.3`). `integrations.aipe_core.state` is a thin
   layer over the package; `validate_engineering_state`, `load_state`, `state_validator` and
   `load_core_example` keep their names. Exported states are still Engineering State 0.1.0.
-- Manifest: the server capability is `magnetics-design-mcp-server` (was `magnetics-mcp-server`);
+- Manifest: the server capability is `magnetics-design-mcp-server` (was `magnetics-mcp-server`) and the plugin capability
+  `magnetics-design-agent-plugin` (was `magnetics-agent-plugin`);
   `magnetics-material-lookup` is no longer declared, it belongs to AIPE-Magnetics-Database; `aipe.core` is a
   required dependency. Compatibility fields stay at `0.1.x` until the Registry schema accepts `0.2.x`.
 - Runtime dependencies `referencing` and `PyYAML` dropped (PyYAML is a development dependency).

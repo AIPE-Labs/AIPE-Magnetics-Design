@@ -52,15 +52,26 @@ has only such a record is listed as not evaluable with that reason.
    between the leading candidates with the difference between the two loss descriptions. When several candidates
    lie inside that difference, or their order changes under the second description, the result warns
    `selection_not_resolved` instead of presenting one winner as established.
-4. **Screening.** The offered material / core pairs are ranked by an estimate (core loss at the minimum turns plus
-   the DC copper loss; the bare copper must fit the window) and the best `screen_keep` (default 30) are evaluated
-   in detail. The estimate is crude: with 12 kept, N87 on E 70/33/32, which finishes second, was left out. The result records how many pairs were offered, dropped and kept. A pair outside the kept set was
-   not evaluated in detail.
+4. **Screening by margin, not by count.** Every offered material / core pair gets an estimate: the lowest sum of
+   core loss and DC copper loss over the turn counts the detailed evaluation explores; the bare copper must fit the
+   window. The estimate leaves out AC winding loss and the thermal limits, so it is low. On the 10 kW DAB search, the
+   only case it has been measured on, the detailed total loss of the 27 pairs with a feasible design was 1.15 to 1.64
+   times the estimate, and the order of the pairs was nearly the same. A pair is kept for the detailed evaluation when
+   its estimate is within a factor 1.55 of the best estimate (that band, slightly widened: 1.70 / 1.10), so a pair
+   cannot be cut while it could still be the best design. `screen_keep` (default 30) is only a cap; the result
+   says whether it cut anything (`cut_by_screen_keep`) and how many pairs were offered, dropped, within the margin
+   and evaluated. An earlier version cut by count on a cruder estimate and dropped N87 on E 70/33/32, which finishes
+   second, 0.1 W behind the leader.
 5. **Tolerance-only dimensions.** Where a shape gives a dimension as a range with no nominal, `tolerance_rule`
    (default `midpoint`) picks the value. The primary turns are sized, and saturation and the flux limit are checked,
    at the **smallest Ae** over all range-end combinations. Losses are reported at the rule value; each candidate
    also carries the core loss at the unfavourable end (smallest Ae, largest Ve).
-6. **No invented thermal data.** The Database stores a core thermal conductivity for the two ferrite classes only.
+6. **A stated criterion for unresolved choices, not applied.** `data.selection_resolution.assumption_dependence`
+   gives, for each leading candidate, how far its total loss moves when the second loss description is used and
+   when the core dimensions go to the unfavourable end of their tolerances, and names the candidate that moves
+   least. A candidate with no second loss description is marked as unknown, not as zero. The selection itself is
+   still the lowest total loss under the ranking class; the criterion is information for whoever decides.
+7. **No invented thermal data.** The Database stores a core thermal conductivity for the two ferrite classes only.
    A candidate of another class has its thermal step reported as not evaluated, is listed in
    `data.candidates_without_thermal_check` and cannot be selected, unless the caller supplies
    `thermal.core_thermal_conductivity`, which is then recorded as an assumption.

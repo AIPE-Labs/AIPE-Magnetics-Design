@@ -70,6 +70,13 @@ OUTER_CLEARANCE = 0.5e-3
 LAYER_INSULATION = 0.05e-3
 OUTER_WRAP = 0.1e-3
 MAX_TURN_SEARCH = 400
+#: A pair is kept for the detailed evaluation when its screening estimate is within this factor of the best estimate.
+#: The estimate leaves out AC winding loss and the thermal constraints, so it is low. On the 10 kW DAB search, the only
+#: case it has been measured on (docs/design-view.md), the detailed total loss of the 27 pairs with a feasible design lay
+#: between 1.15 and 1.64 times the estimate; the band below is that range widened slightly. A pair whose estimate is up to
+#: HIGH / LOW above the best estimate can therefore still be the best design, and is kept.
+SCREEN_ESTIMATE_BAND = (1.10, 1.70)
+SCREEN_MARGIN = SCREEN_ESTIMATE_BAND[1] / SCREEN_ESTIMATE_BAND[0]
 _trapezoid = getattr(np, "trapezoid", None) or np.trapz  # numpy >= 2 renamed trapz
 
 
@@ -1312,6 +1319,24 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
                 "order_with_second_description": [c["id"] for c in reordered],
                 "ranking_changes_with_second_description": [c["id"] for c in reordered] != [c["id"] for c in leaders],
                 "loss_description_spread_relative_to_total": spread, "candidates_within_that_spread_of_the_best": within}
+            # a stated criterion, reported and not applied: how much each leading result rests on unverified assumptions
+            dependence = []
+            for c in leaders:
+                second = c.get("core_loss_alternative_relative")
+                tolerance = c.get("core_loss_at_unfavourable_tolerance_relative")
+                known = second is not None
+                dependence.append({
+                    "id": c["id"], "second_loss_description_relative": second,
+                    "core_loss_at_unfavourable_tolerance_relative": tolerance if tolerance is not None else 0.0,
+                    "dimensions": "tolerance ranges" if tolerance is not None else "nominal or datasheet",
+                    "total_loss_uncertainty_W": None if not known else c["core_loss_W"] * (abs(second) + (tolerance or 0.0)),
+                    "note": None if known else "no second loss description: the loss-model uncertainty of this candidate is unknown, not zero"})
+            comparable = [d for d in dependence if d["total_loss_uncertainty_W"] is not None]
+            result.data["selection_resolution"]["assumption_dependence"] = {
+                "criterion": "between candidates the data do not resolve, prefer the one whose total loss moves least when the second loss "
+                             "description is used and the core dimensions go to the unfavourable end of their tolerances",
+                "applied_to_the_selection": False, "candidates": dependence,
+                "least_dependent": min(comparable, key=lambda d: d["total_loss_uncertainty_W"])["id"] if comparable else None}
             if not resolved:
                 result.warn("selection_not_resolved", f"{len(within)} of the leading candidates lie within {spread:.0%} of the best total loss, which is the "
                             "difference between the two loss descriptions of their materials"
@@ -1559,21 +1584,38 @@ def screen_pairs(request: WaveformInformedTransformerRequest, excitation: Transf
             except AIPEMagneticsError:
                 dropped["loss_model_not_evaluable"] = dropped.get("loss_model_not_evaluable", 0) + 1
                 continue
-            n2 = max(1, int(round(n1 / request.turns_ratio_target)))
             area_p, area_s = cond_p.copper_area(None), cond_s.copper_area(None)
-            fill = (n1 * area_p + n2 * area_s) / window
-            if fill > request.windings.max_window_fill:
+            best_row: dict[str, Any] | None = None
+            for n in range(n1, n1 + request.turn_steps + 1):          # the same turn counts the detailed evaluation explores
+                n2 = max(1, int(round(n / request.turns_ratio_target)))
+                fill = (n * area_p + n2 * area_s) / window
+                if fill > request.windings.max_window_fill:
+                    break
+                if n > n1:
+                    try:
+                        density = float(material.evaluator.loss_density(f, lam_pp / (2.0 * n * core.effective_area), t_design, shape,
+                                                                         policy="warn").loss_density)
+                    except AIPEMagneticsError:
+                        break
+                copper = rho * core.mean_turn_length * (n * i1 ** 2 / area_p + n2 * i2 ** 2 / area_s)
+                core_loss = density * core.effective_volume
+                if best_row is None or core_loss + copper < best_row["estimate_W"]:
+                    best_row = {"material": material.id, "core": core.id, "core_name": core.name, "turns_primary": n, "core_loss_W": core_loss,
+                                "dc_copper_loss_W": copper, "window_fill": fill, "estimate_W": core_loss + copper}
+            if best_row is None:
                 dropped["window_fill"] = dropped.get("window_fill", 0) + 1
                 continue
-            copper = rho * core.mean_turn_length * (n1 * i1 ** 2 / area_p + n2 * i2 ** 2 / area_s)
-            core_loss = density * core.effective_volume
-            ranked.append((core_loss + copper, material.id, core.id, {"material": material.id, "core": core.id, "core_name": core.name, "turns_primary": n1,
-                                                                      "core_loss_W": core_loss, "dc_copper_loss_W": copper, "window_fill": fill}))
+            ranked.append((best_row["estimate_W"], material.id, core.id, best_row))
     ranked.sort(key=lambda item: item[0])
-    kept = ranked[: request.screen_keep]
-    return {"pairs_offered": offered, "pairs_dropped": dropped, "pairs_estimated": len(ranked), "pairs_kept": len(kept),
-            "kept": [dict(row, estimate_W=total) for total, _m, _c, row in kept], "selected": {(m, c) for _t, m, c, _r in kept},
-            "method": "core loss at the minimum turns + DC copper loss of both windings; bare copper must fit the window"}
+    # cut by margin, not by count: a pair is kept when its estimate is within the estimate's own error of the best estimate
+    limit = ranked[0][0] * SCREEN_MARGIN if ranked else 0.0
+    within = [item for item in ranked if item[0] <= limit]
+    kept = within[: request.screen_keep]
+    return {"pairs_offered": offered, "pairs_dropped": dropped, "pairs_estimated": len(ranked), "pairs_within_margin": len(within),
+            "pairs_kept": len(kept), "margin": SCREEN_MARGIN, "cut_by_screen_keep": len(within) > len(kept),
+            "kept": [row for _total, _m, _c, row in kept], "selected": {(m, c) for _t, m, c, _r in kept},
+            "method": "lowest sum of core loss and DC copper loss over the explored turn counts; bare copper must fit the window; pairs whose "
+                      f"estimate is within a factor {SCREEN_MARGIN:g} of the best estimate are kept (the estimate's measured error band), at most screen_keep"}
 
 
 def _limitations(result: EngineeringResult, excitation: TransformerExcitation) -> None:

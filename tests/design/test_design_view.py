@@ -86,7 +86,16 @@ def test_whole_view_search_counts_what_it_searched():
     search = r.data["search"]
     assert search["materials_listed"] >= 90 and search["materials_evaluable"] >= 60
     screening = search["screening"]
-    assert screening["pairs_offered"] > 100 and screening["pairs_kept"] == min(30, screening["pairs_estimated"]) == len(screening["kept"])
+    assert screening["pairs_offered"] > 100 and screening["pairs_kept"] == len(screening["kept"]) == screening["pairs_within_margin"]
+    assert screening["cut_by_screen_keep"] is False and 1 < screening["margin"] < 2
+    best_estimate = screening["kept"][0]["estimate_W"]
+    assert all(row["estimate_W"] <= best_estimate * screening["margin"] * (1 + 1e-9) for row in screening["kept"])
+    # the estimate is a lower bound within its stated band for every pair that has a feasible detailed design
+    detailed = {}
+    for c in r.data["candidates"]:
+        detailed.setdefault((c["material"], c["core"]), c["total_loss_W"])
+    ratios = [detailed[(row["material"], row["core"])] / row["estimate_W"] for row in screening["kept"] if (row["material"], row["core"]) in detailed]
+    assert ratios and 1.10 <= min(ratios) and max(ratios) <= 1.70
     assert screening["pairs_offered"] == screening["pairs_estimated"] + sum(screening["pairs_dropped"].values())
     assert r.data["candidate_counts"]["feasible"] > 0
 
@@ -127,6 +136,11 @@ def test_ranking_uses_one_provenance_and_says_when_the_data_do_not_resolve_the_c
     assert leaders == sorted(leaders) and leaders[-1] / leaders[0] < 1.10          # the leading candidates are within 10 %
     assert resolution["resolved_by_the_data"] is False and len(resolution["candidates_within_that_spread_of_the_best"]) > 1
     assert any(w.code == "selection_not_resolved" for w in r.warnings)
+    # N87 on E 70/33/32, 0.1 W behind the leader, must not be cut by the screening
+    assert any(c["core_name"] == "E 70/33/32" and c["material_grade"] == "N87" for c in r.data["candidates"][:3])
+    dependence = resolution["assumption_dependence"]
+    assert dependence["applied_to_the_selection"] is False and dependence["least_dependent"] in resolution["leading_candidates"]
+    assert any(item["total_loss_uncertainty_W"] is None and "unknown, not zero" in item["note"] for item in dependence["candidates"])
 
 
 def test_material_class_without_stored_conductivity_stays_visible_or_takes_a_caller_value():

@@ -44,7 +44,8 @@ E 65/32/27, 21 : 10, 39.22 W.
 
 ### Unchanged on purpose
 
-- The `aipe_magnetics` import name remains a deprecation shim until 0.5.
+- The `aipe_magnetics` import name remains a deprecation shim and will be removed in 0.6, one minor release later than 0.3.0 announced, so that
+  AIPE-Workflows can move to `aipe_magnetics_design.api` first.
 
 
 ## 0.3.0 — 2026-11-27

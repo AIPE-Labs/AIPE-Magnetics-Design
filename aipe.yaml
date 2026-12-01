@@ -20,7 +20,7 @@ capabilities:
   - magnetics-engineering-report
   - magnetics-verification-suite
   - magnetics-design-mcp-server
-  - magnetics-agent-plugin
+  - magnetics-design-agent-plugin
   - magnetics-core-state-export
 inputs:
   - name: magnetic-record
@@ -73,7 +73,7 @@ tools:
     limitations: ["Local stdio transport only; no remote or cloud service is required or provided."]
   - id: claude-code
     name: Claude Code
-    capabilities: [magnetics-agent-plugin]
+    capabilities: [magnetics-design-agent-plugin]
     licence_class: free_proprietary
     optional: true
     interfaces: [cli]
@@ -82,7 +82,7 @@ tools:
     limitations: ["Host only; all engineering numbers come from the Python engine through the MCP server or CLI."]
   - id: codex-cli
     name: OpenAI Codex CLI
-    capabilities: [magnetics-agent-plugin]
+    capabilities: [magnetics-design-agent-plugin]
     licence_class: open_source
     optional: true
     interfaces: [cli]

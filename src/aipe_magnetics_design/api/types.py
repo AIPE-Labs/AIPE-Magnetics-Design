@@ -632,6 +632,19 @@ class WaveformInformedTransformerRequest(_Spec):
     max_candidates: int = Field(default=10, ge=1, le=100, strict=True)
     reference_core: str | None = Field(default=None, description="core for the material comparison (default: the selected core)")
     policy: DomainPolicy = "warn"
+    data_source: Literal["catalogue", "design_view"] = Field(
+        default="catalogue", description="'catalogue': the Database's curated catalogue (11 materials, 6 datasheet cores). 'design_view': every "
+        "material and core shape the Database design view can serve (needs aipe-magnetics-database >= 0.4); effective core "
+        "parameters are then computed from dimensions and loss models published by a source carry that status into the result")
+    core_families: list[Literal["e", "t"]] = Field(default_factory=lambda: ["e"], description="design_view only: core shape families searched; the "
+                                                   "winding layout is implemented for 'e'")
+    tolerance_rule: Literal["midpoint", "minimum", "maximum"] = Field(default="midpoint", description="design_view only: value used for a core "
+                                                                      "dimension given as a tolerance range without a nominal")
+    loss_model_preference: Literal["typed", "published"] = Field(default="typed", description="design_view only: 'typed' uses AIPE's typed Steinmetz "
+                                                                 "sets where a material has them and the source's published record otherwise; "
+                                                                 "'published' always uses the published record where one exists")
+    screen_keep: int = Field(default=12, ge=1, le=200, strict=True, description="design_view only: material / core pairs kept for the detailed "
+                             "evaluation after the screening estimate (core loss at the minimum turns plus DC copper loss)")
 
     @field_validator("frequency", mode="before")
     @classmethod

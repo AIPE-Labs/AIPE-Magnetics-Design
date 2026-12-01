@@ -1,0 +1,282 @@
+"""Materials and cores for design, read through the AIPE-Magnetics-Database design view.
+
+The design view (``aipe_magnetics_database.api.material_view`` / ``core_view``, Database 0.4 and later) states for
+every material and core which design quantities are stored, with units, provenance and a status. This module turns
+a view into the objects the design code already uses:
+
+* :func:`view_material` -> :class:`ViewMaterial`, the attributes of ``MaterialData`` plus a loss evaluator. The loss
+  model is the typed Steinmetz sets where the Database has them, otherwise a record a source published
+  (:mod:`aipe_magnetics_design.models.empirical.published_loss`), whose status "published by the source; not
+  re-fitted or verified by AIPE" travels with every evaluation.
+* :func:`derived_core` -> ``(CoreData, derivation)``. Datasheet effective parameters are used where a source gives
+  them (the five curated cores). For every other core they are computed here from the dimensions
+  (:mod:`aipe_magnetics_design.geometry.effective`); ``derivation`` records the method, the rule applied to
+  tolerance-only dimensions, how far the result moves between the range ends, and the coil-former assumptions.
+
+Nothing is fitted and no material value is stored in this repository.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from functools import lru_cache
+from typing import Any, Mapping, Sequence
+
+from aipe_magnetics_database.common.errors import DataNotFoundError, OutOfDomainError, UnsupportedOperationError
+from aipe_magnetics_database.common.results import SourceReference
+from aipe_magnetics_design.data_access import CoreData, LossEvaluator
+from aipe_magnetics_design.geometry import effective as ef
+from aipe_magnetics_design.models.empirical.published_loss import ARCHITECTURES, PublishedLossEvaluator
+
+#: MAS dimension letters of an E core -> the outline names of the parametric E-core model.
+E_OUTLINE = {"A": "length_a", "B": "height_b_half", "C": "depth_c", "D": "window_height_half", "E": "window_width_total",
+             "F": "centre_leg_width"}
+#: Coil former assumed for a core whose source publishes no coil-former data (the defaults of ``geometry.ecore.BobbinSpec``).
+BOBBIN_ASSUMPTION = {"leg_clearance_m": 0.3e-3, "tube_thickness_m": 1.3e-3, "flange_thickness_m": 1.7e-3, "outer_clearance_m": 0.5e-3}
+_SOURCE_KINDS = ("datasheet", "publication", "repository", "dataset", "standard", "measurement_record")
+TYPED_SETS_STATUS = "fitted by AIPE to source data (typed Steinmetz parameter sets with ranges and fit metrics)"
+
+
+def _api():
+    import aipe_magnetics_database.api as api
+    if not hasattr(api, "material_view"):
+        import aipe_magnetics_database
+        raise UnsupportedOperationError(
+            f"the design view needs aipe-magnetics-database >= 0.4 (installed: {aipe_magnetics_database.__version__})")
+    return api
+
+
+def available() -> bool:
+    """True when the installed Database offers the design view."""
+    try:
+        _api()
+    except UnsupportedOperationError:
+        return False
+    return True
+
+
+def _si(typed: Any) -> float | None:
+    """SI float of a typed v0.2 value ``{"value": {"value": x, "unit": u, ...}, ...}`` or of a bare quantity."""
+    while isinstance(typed, Mapping) and "value" in typed:
+        typed = typed["value"]
+    return None if typed is None else float(typed)
+
+
+def _sources(provenance: Mapping[str, Any]) -> tuple[SourceReference, ...]:
+    out = []
+    for item in provenance.get("evidence") or []:
+        if not isinstance(item, Mapping) or not item.get("id"):
+            continue
+        kind = item.get("kind") if item.get("kind") in _SOURCE_KINDS else "dataset"
+        out.append(SourceReference(id=str(item["id"]), kind=kind, reference=str(item.get("reference") or item["id"]),
+                                   url=item.get("url"), version=item.get("version"), license=str(item.get("license") or "NOASSERTION"),
+                                   note=item.get("review_status")))
+    return tuple(out)
+
+
+# -------------------------------------------------------------------------------------------------
+# materials
+# -------------------------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class ViewMaterial:
+    """A material as the design code needs it (SI floats; ``None`` = not stored), built from a design-view record."""
+
+    id: str
+    name: str
+    grade: str | None
+    material_class: str | None
+    initial_permeability: float | None
+    density: float | None
+    resistivity: float | None
+    curie_temperature: float | None
+    saturation_points: tuple[tuple[float, float, float | None], ...]   # (temperature K, Bsat T, field A/m)
+    steinmetz_sets: tuple[Any, ...]
+    published_models: tuple[Mapping[str, Any], ...]
+    sources: tuple[SourceReference, ...] = field(default_factory=tuple)
+    status: Mapping[str, str] = field(default_factory=dict)
+    synthetic: bool = False
+    record_schema_version: str | None = None
+
+    def has_saturation_data(self) -> bool:
+        return any(not math.isnan(point[0]) for point in self.saturation_points)
+
+    def saturation_flux_density(self, temperature: float) -> tuple[float, str]:
+        """``(Bsat, status)`` at ``temperature`` (K): a stored point (``looked_up``) or linear interpolation between points
+        (``estimated``), never extrapolated."""
+        points = sorted((t, b) for t, b, _ in self.saturation_points if not math.isnan(t))
+        if not points:
+            raise DataNotFoundError(f"{self.id} has no saturation flux density with a stated temperature")
+        for t, b in points:
+            if abs(t - temperature) <= 1e-6:
+                return b, "looked_up"
+        if not (points[0][0] < temperature < points[-1][0]):
+            raise OutOfDomainError(f"{self.id}: {temperature - 273.15:.1f} degC is outside the saturation data "
+                                   f"({points[0][0] - 273.15:.0f}..{points[-1][0] - 273.15:.0f} degC)", details={"temperature": temperature})
+        (t0, b0), (t1, b1) = max(p for p in points if p[0] < temperature), min(p for p in points if p[0] > temperature)
+        return b0 + (b1 - b0) * (temperature - t0) / (t1 - t0), "estimated"
+
+    def loss_temperatures(self) -> list[float]:
+        return sorted(s.temperature.magnitude("K") for s in self.steinmetz_sets if getattr(s, "temperature", None) is not None)
+
+    def loss_evaluator(self, prefer: str = "typed") -> Any:
+        """Evaluator of the loss model: the typed sets (``prefer='typed'``, when stored) or a published record."""
+        if self.steinmetz_sets and prefer == "typed":
+            return LossEvaluator(self.id, self.steinmetz_sets)
+        for record in self.published_models:
+            if record.get("architecture") in ARCHITECTURES:
+                return PublishedLossEvaluator(self.id, record)
+        if self.steinmetz_sets:
+            return LossEvaluator(self.id, self.steinmetz_sets)
+        stored = sorted({str(record.get("architecture")) for record in self.published_models})
+        raise DataNotFoundError(f"{self.id}: no loss model that can be evaluated (stored architectures: {', '.join(stored) or 'none'}; "
+                                f"implemented: typed Steinmetz sets, {', '.join(ARCHITECTURES)})")
+
+    def loss_model_description(self, evaluator: Any) -> dict[str, Any]:
+        """Identity and verification status of the loss model an evaluator stands for; goes into results and reports."""
+        if isinstance(evaluator, PublishedLossEvaluator):
+            return evaluator.describe()
+        return {"id": ", ".join(s.id for s in self.steinmetz_sets), "architecture": "steinmetz (typed parameter sets)",
+                "verification": TYPED_SETS_STATUS, "source_id": None}
+
+
+def view_material(query: str) -> ViewMaterial:
+    """Material by id or name (``TDK N87``, ``material.canonical-tdk-n87``) from the design view."""
+    view = _api().material_view(query)
+    quantities = view["quantities"]
+    saturation = tuple((_si(p.get("temperature")) if p.get("temperature") else float("nan"), _si(p),
+                        _si(p.get("field")) if p.get("field") else None)
+                       for p in quantities["saturation_flux_density"].get("values") or [])
+    loss = quantities["loss_model"]
+    typed_sets: tuple[Any, ...] = ()
+    if loss.get("steinmetz_parameter_sets"):
+        from aipe_magnetics_database.data.records import SteinmetzParameterSet
+        typed_sets = tuple(SteinmetzParameterSet.model_validate(item) for item in loss["steinmetz_parameter_sets"])
+
+    def scalar(name: str) -> float | None:
+        item = quantities.get(name) or {}
+        return _si(item.get("value")) if item.get("status") in ("present", "partial") and item.get("value") is not None else None
+
+    return ViewMaterial(
+        id=view["id"], name=view["name"], grade=view.get("grade"), material_class=view.get("material_class"),
+        initial_permeability=scalar("initial_permeability"), density=scalar("density"), resistivity=scalar("resistivity"),
+        curie_temperature=scalar("curie_temperature"), saturation_points=saturation, steinmetz_sets=typed_sets,
+        published_models=tuple(loss.get("models") or ()), sources=_sources(view.get("provenance") or {}),
+        status={name: item.get("status") for name, item in quantities.items()})
+
+
+def view_material_ids(*, uses: Sequence[str] = ("sizing",), loss_model: str | None = "steinmetz") -> list[str]:
+    """Ids of the materials whose ``uses`` are complete and, when given, that store a loss model of that architecture."""
+    rows = _api().list_material_views(use=list(uses), loss_model=loss_model)
+    return [row["id"] for row in rows]
+
+
+# -------------------------------------------------------------------------------------------------
+# cores
+# -------------------------------------------------------------------------------------------------
+def _datasheet_core(view: Mapping[str, Any]) -> tuple[CoreData, dict[str, Any]]:
+    quantities = view["quantities"]
+    eff = quantities["effective_parameters"].get("values") or {}
+    window = quantities["winding_window"].get("values") or {}
+    dims = {name: _si(value) for name, value in (quantities["dimensions"].get("values") or {}).items()}
+    materials = tuple(m.get("canonical") or m.get("record") for m in quantities["material"].get("materials") or [])
+    core = CoreData(
+        id=view["id"], name=view["name"], shape=(view.get("family") or "").upper() or None, part_number=view.get("part_number"),
+        effective_area=_si(eff.get("effective_area")), effective_length=_si(eff.get("effective_length")),
+        effective_volume=_si(eff.get("effective_volume")), minimum_area=_si(eff.get("minimum_area")),
+        window_area=_si(window.get("window_area")), bobbin_window_area=_si(window.get("bobbin_window_area")),
+        mean_turn_length=_si(window.get("mean_turn_length")), mass=_si((quantities.get("mass") or {}).get("value")),
+        dimensions={k: v for k, v in dims.items() if v is not None}, material_refs=tuple(m for m in materials if m),
+        air_gap_options=(), sources=_sources(view.get("provenance") or {}))
+    return core, {"effective_parameters": "datasheet", "data_class": eff.get("data_class") or quantities["effective_parameters"].get("data_class")}
+
+
+@lru_cache(maxsize=4096)
+def _derived(core_id: str, rule: str) -> tuple[CoreData, dict[str, Any]]:
+    view = _api().core_view(core_id)
+    quantities = view["quantities"]
+    if quantities["effective_parameters"].get("status") == "present":
+        return _datasheet_core(view)
+    family = str(view.get("family") or "").lower()
+    letters = ef.required_letters(family)
+    dims = quantities["dimensions"]
+    if dims.get("status") not in ("present", "partial"):
+        raise DataNotFoundError(f"{view['id']} stores no dimensions ({dims.get('reason') or dims.get('status')})")
+    ranges = dims.get("tolerance_range") or {}
+    values, basis = ef.resolve_dimensions(letters, dims.get("nominal") or {}, ranges, rule)
+    parameters = ef.effective_parameters(family, values)
+    span = ef.tolerance_span(family, values, ranges, basis)
+    derivation: dict[str, Any] = {
+        "effective_parameters": "computed_from_dimensions", "method": parameters.method, "family": family,
+        "dimensions_m": values, "dimension_basis": basis, "tolerance_rule": rule if span else None, "tolerance_span": span,
+        "validation": "checked against the datasheet only for E 65/32/27 and E 70/33/32 (within 1 %); other shapes are unvalidated"
+                      if family == "e" else "closed form for a rectangular ring; coating and edge radii ignored"}
+    outline: dict[str, float] = {}
+    window_area = bobbin_area = mean_turn = None
+    if family == "e":
+        outline = {E_OUTLINE[letter]: values[letter] for letter in letters}
+        width = 0.5 * (values["E"] - values["F"])                 # one window
+        height = 2.0 * values["D"]
+        window_area = width * height
+        b = BOBBIN_ASSUMPTION
+        usable_width = width - b["leg_clearance_m"] - b["tube_thickness_m"] - b["outer_clearance_m"]
+        usable_height = height - 2.0 * b["flange_thickness_m"]
+        if usable_width > 0 and usable_height > 0:
+            bobbin_area = usable_width * usable_height
+            # mean turn at the middle of the usable winding depth around the rectangular tube
+            radius = b["leg_clearance_m"] + b["tube_thickness_m"] + 0.5 * usable_width
+            mean_turn = 2.0 * (values["F"] + values["C"]) + 2.0 * math.pi * radius
+        derivation["coil_former"] = {"assumed": dict(b), "note": "the source publishes no coil former; a generic former is assumed, "
+                                     "so window fill and mean turn length are estimates"}
+    shape = view.get("shape") or {}
+    materials = tuple(m.get("canonical") or m.get("record") for m in quantities["material"].get("materials") or [])
+    core = CoreData(
+        id=view["id"], name=view["name"], shape=family.upper(), part_number=view.get("part_number"),
+        effective_area=parameters.effective_area, effective_length=parameters.effective_length,
+        effective_volume=parameters.effective_volume, minimum_area=parameters.minimum_area, window_area=window_area,
+        bobbin_window_area=bobbin_area, mean_turn_length=mean_turn, mass=None, dimensions=outline,
+        material_refs=tuple(m for m in materials if m), air_gap_options=(), sources=_sources(view.get("provenance") or {}))
+    if shape:
+        derivation["shape_record"] = shape.get("id")
+    return core, derivation
+
+
+def derived_core(query: str, *, rule: str = "midpoint") -> tuple[CoreData, dict[str, Any]]:
+    """``(CoreData, derivation)`` of a core by id, name or part number.
+
+    ``rule`` (``midpoint``, ``minimum``, ``maximum``) is applied to dimensions for which the source gives a tolerance
+    range and no nominal value; ``derivation['dimension_basis']`` and ``['tolerance_span']`` record its effect.
+    """
+    view = _api().core_view(query)
+    return _derived(view["id"], rule)
+
+
+def view_shape_ids(family: str = "e") -> list[str]:
+    """Ids of the MAS core shapes of a family whose dimensions are stored (nominal or as tolerance ranges)."""
+    ef.required_letters(family)
+    out = []
+    offset = 0
+    api = _api()
+    while True:
+        rows = api.list_core_views(family=family, kind="shapes", limit=1000, offset=offset)
+        out.extend(row["id"] for row in rows if row["status"].get("dimensions") in ("present", "partial"))
+        if len(rows) < 1000:
+            return out
+        offset += 1000
+
+
+def shapes_offered_in(material_name: str, family: str = "e") -> set[str]:
+    """Names of the shapes of ``family`` for which the source lists a part in ``material_name`` (e.g. ``TDK N87``)."""
+    names: set[str] = set()
+    offset = 0
+    api = _api()
+    while True:
+        rows = api.list_core_views(family=family, kind="parts", material=material_name, limit=1000, offset=offset)
+        names.update(row["name"].split(" - ")[0] for row in rows)
+        if len(rows) < 1000:
+            return names
+        offset += 1000
+
+
+__all__ = ["BOBBIN_ASSUMPTION", "E_OUTLINE", "TYPED_SETS_STATUS", "ViewMaterial", "available", "derived_core", "shapes_offered_in",
+           "view_material", "view_material_ids", "view_shape_ids"]

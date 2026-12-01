@@ -1,0 +1,89 @@
+"""Design through the AIPE-Magnetics-Database design view (needs aipe-magnetics-database >= 0.4; skipped with a reason otherwise)."""
+
+from __future__ import annotations
+
+import pytest
+
+import aipe_magnetics_design.api as api
+from aipe_magnetics_design import design_view as dv
+from aipe_magnetics_design.engineering.loss_evaluator import FluxShape
+from aipe_magnetics_design.models.empirical.published_loss import DEFAULT_VERIFICATION, PublishedLossEvaluator
+
+pytestmark = pytest.mark.skipif(not dv.available(), reason="the installed aipe-magnetics-database has no design view (needs >= 0.4)")
+
+KHZ100 = {"value": 100, "unit": "kHz"}
+SPS = {"kind": "sps", "sps": {"power": {"value": 10, "unit": "kW"}, "primary_voltage": {"value": 800, "unit": "V"},
+                              "secondary_voltage": {"value": 400, "unit": "V"}, "series_inductance": {"value": 35, "unit": "uH"}}}
+DAB = {"frequency": KHZ100, "turns_ratio_target": 2.0, "waveforms": SPS, "loss_density_target": {"value": 300, "unit": "kW/m^3"}}
+# TDK datasheet values held by the Database's curated records (the only check set for computed parameters)
+DATASHEET = {"E 65/32/27": ("core.tdk-e65-32-27", 0.01), "E 70/33/32": ("core.tdk-e70-33-32", 0.01)}
+
+
+def test_view_material_carries_the_stored_quantities_and_both_loss_models():
+    n87 = dv.view_material("TDK N87")
+    assert n87.id == "material.canonical-tdk-n87" and n87.material_class == "ferrite_mnzn" and n87.initial_permeability == 2200.0
+    assert n87.saturation_flux_density(373.15) == (pytest.approx(0.39), "looked_up")
+    assert n87.saturation_flux_density(340.0)[1] == "estimated"
+    typed, published = n87.loss_evaluator("typed"), n87.loss_evaluator("published")
+    assert isinstance(published, PublishedLossEvaluator) and not isinstance(typed, PublishedLossEvaluator)
+    assert n87.loss_model_description(published)["verification"] == DEFAULT_VERIFICATION
+    assert "fitted by AIPE" in n87.loss_model_description(typed)["verification"]
+    a = typed.loss_density(1e5, 0.178, 373.15, FluxShape.triangular()).loss_density
+    b = published.loss_density(1e5, 0.178, 373.15, FluxShape.triangular()).loss_density
+    assert b == pytest.approx(a, rel=0.10)   # two independent parameter sources agree within 10 % at the DAB operating point
+
+
+def test_the_view_lists_far_more_materials_than_the_curated_catalogue():
+    ids = dv.view_material_ids()
+    assert len(ids) >= 90 and "material.canonical-tdk-n87" in ids
+    assert len(dv.view_shape_ids("e")) >= 100
+
+
+@pytest.mark.parametrize("shape", sorted(DATASHEET))
+def test_computed_effective_parameters_agree_with_the_datasheet_cores(shape):
+    datasheet_id, tolerance = DATASHEET[shape]
+    reference, basis = dv.derived_core(datasheet_id)
+    assert basis["effective_parameters"] == "datasheet"
+    import aipe_magnetics_database.api as db
+    shape_id = next(row["id"] for row in db.list_core_views(query=shape, kind="shapes", limit=20) if row["name"] == shape)
+    computed, derivation = dv.derived_core(shape_id)
+    assert derivation["effective_parameters"] == "computed_from_dimensions" and derivation["tolerance_rule"] == "midpoint"
+    for quantity in ("effective_area", "effective_length", "effective_volume"):
+        assert getattr(computed, quantity) == pytest.approx(getattr(reference, quantity), rel=tolerance), quantity
+    assert computed.has_e_geometry() and computed.bobbin_window_area < computed.window_area
+    assert derivation["tolerance_span"]["relative_to_rule"]["effective_area"]["min"] < 0 < derivation["tolerance_span"]["relative_to_rule"]["effective_area"]["max"]
+    assert "generic former" in derivation["coil_former"]["note"]
+
+
+def test_same_material_gives_the_same_dab_design_from_the_catalogue_and_from_the_view():
+    catalogue = api.design_transformer_from_waveforms(**DAB, materials=["N87"])
+    view = api.design_transformer_from_waveforms(**DAB, materials=["TDK N87"], data_source="design_view")
+    assert catalogue.status == view.status == "ok", [e.message for e in view.errors]
+    best_c, best_v = catalogue.data["candidates"][0], view.data["candidates"][0]
+    assert (best_c["core_name"], best_c["turns"]) == (best_v["core_name"], best_v["turns"]) == ("E 70/33/32", {"primary": 20, "secondary": 10})
+    assert best_v["total_loss_W"] == pytest.approx(best_c["total_loss_W"], rel=0.01)
+    assert best_v["flux_density_peak_T"] == pytest.approx(best_c["flux_density_peak_T"], rel=0.01)
+    # the view result states what the catalogue result did not need to
+    assert view.data["core_derivation"]["effective_parameters"] == "computed_from_dimensions"
+    ids = {a.id for a in view.assumptions}
+    assert {"screening", "core_effective_parameters", "core_dimension_tolerance", "coil_former"} <= ids
+    assert view.data["search"]["core_shapes_with_parameters"] >= 100 and catalogue.data["search"]["cores_listed"] == 5
+
+
+def test_published_loss_model_status_reaches_the_result():
+    r = api.design_transformer_from_waveforms(**DAB, materials=["TDK N87"], data_source="design_view", loss_model_preference="published")
+    assert r.status == "ok", [e.message for e in r.errors]
+    assert r.data["loss_model"]["verification"] == DEFAULT_VERIFICATION and r.data["loss_model"]["source_id"] == "openmagnetics_mas"
+    assert any(w.code == "loss_model_status" and DEFAULT_VERIFICATION in w.message for w in r.warnings)
+    assert any(item.code == "loss_model_status" for item in r.limitations)
+
+
+def test_whole_view_search_counts_what_it_searched():
+    r = api.design_transformer_from_waveforms(**DAB, data_source="design_view")
+    assert r.status == "ok", [e.message for e in r.errors]
+    search = r.data["search"]
+    assert search["materials_listed"] >= 90 and search["materials_evaluable"] >= 60
+    screening = search["screening"]
+    assert screening["pairs_offered"] > 100 and screening["pairs_kept"] == 12 == len(screening["kept"])
+    assert screening["pairs_offered"] == screening["pairs_estimated"] + sum(screening["pairs_dropped"].values())
+    assert r.data["candidate_counts"]["feasible"] > 0

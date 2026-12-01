@@ -43,7 +43,7 @@ Uninstall the old `aipe-magnetics` 0.2 distribution first (`pip uninstall aipe-m
 
 With `aipe-magnetics-design` installed, `import aipe_magnetics.<module>` still works: a meta-path finder
 maps each v0.2 module path to the 0.3 module object (identical classes and functions) and emits a
-`DeprecationWarning` naming the new path. The shim will be removed in 0.5.
+`DeprecationWarning` naming the new path. The shim will be removed in 0.6 (0.3.0 announced 0.5; it is kept one minor release longer).
 
 ## Behaviour changes
 

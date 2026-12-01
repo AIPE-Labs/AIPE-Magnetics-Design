@@ -57,7 +57,8 @@ def test_computed_effective_parameters_agree_with_the_datasheet_cores(shape):
 
 def test_same_material_gives_the_same_dab_design_from_the_catalogue_and_from_the_view():
     catalogue = api.design_transformer_from_waveforms(**DAB, materials=["N87"])
-    view = api.design_transformer_from_waveforms(**DAB, materials=["TDK N87"], data_source="design_view")
+    # same loss parameters as the catalogue (AIPE's typed sets), so that only the core data differ
+    view = api.design_transformer_from_waveforms(**DAB, materials=["TDK N87"], data_source="design_view", loss_model_preference="typed")
     assert catalogue.status == view.status == "ok", [e.message for e in view.errors]
     best_c, best_v = catalogue.data["candidates"][0], view.data["candidates"][0]
     assert (best_c["core_name"], best_c["turns"]) == (best_v["core_name"], best_v["turns"]) == ("E 70/33/32", {"primary": 20, "secondary": 10})
@@ -71,8 +72,9 @@ def test_same_material_gives_the_same_dab_design_from_the_catalogue_and_from_the
 
 
 def test_published_loss_model_status_reaches_the_result():
-    r = api.design_transformer_from_waveforms(**DAB, materials=["TDK N87"], data_source="design_view", loss_model_preference="published")
+    r = api.design_transformer_from_waveforms(**DAB, materials=["TDK N87"], data_source="design_view")   # default: published records rank
     assert r.status == "ok", [e.message for e in r.errors]
+    assert r.data["search"]["ranking_loss_model_class"]["preference"] == "published"
     assert r.data["loss_model"]["verification"] == DEFAULT_VERIFICATION and r.data["loss_model"]["source_id"] == "openmagnetics_mas"
     assert any(w.code == "loss_model_status" and DEFAULT_VERIFICATION in w.message for w in r.warnings)
     assert any(item.code == "loss_model_status" for item in r.limitations)
@@ -90,9 +92,13 @@ def test_whole_view_search_counts_what_it_searched():
 
 
 def test_tolerance_only_cores_are_checked_at_the_smallest_area_and_the_second_loss_model_is_reported():
-    r = api.design_transformer_from_waveforms(**DAB, materials=["TDK N87"], data_source="design_view")
+    r = api.design_transformer_from_waveforms(**DAB, materials=["TDK N87"], data_source="design_view", loss_model_preference="typed")
     assert r.status == "ok", [e.message for e in r.errors]
     best = r.data["candidates"][0]
+    # loss side of the tolerances: smallest Ae with the largest Ve
+    assert best["core_loss_at_unfavourable_tolerance_W"] > best["core_loss_W"] and best["core_loss_at_unfavourable_tolerance_relative"] > 0.05
+    # every candidate carries the second loss description of its material
+    assert all(row["core_loss_alternative_W"] > 0 for row in r.data["candidates"])
     # flux limit checked at the smallest Ae inside the published tolerance ranges, losses reported at the midpoint
     assert best["effective_area_minimum_m2"] < best["effective_area_m2"]
     assert best["flux_density_max_at_minimum_area_T"] == pytest.approx(best["flux_density_max_T"] * best["effective_area_m2"] / best["effective_area_minimum_m2"])
@@ -108,3 +114,31 @@ def test_tolerance_only_cores_are_checked_at_the_smallest_area_and_the_second_lo
                                                   cores=["core.mas-shape-00135"])
     rows = tight.data["candidates"] or []
     assert rows and all(row["flux_density_max_at_minimum_area_T"] <= row["flux_density_allowed_T"] * (1 + 1e-9) for row in rows)
+
+
+def test_ranking_uses_one_provenance_and_says_when_the_data_do_not_resolve_the_choice():
+    r = api.design_transformer_from_waveforms(**DAB, data_source="design_view")
+    assert r.status == "ok", [e.message for e in r.errors]
+    assert r.data["search"]["ranking_loss_model_class"] == {"preference": "published",
+                                                            "description": "published by the source for every material (one provenance)"}
+    assert r.data["loss_model"]["verification"] == DEFAULT_VERIFICATION
+    resolution = r.data["selection_resolution"]
+    leaders = resolution["total_loss_W"]
+    assert leaders == sorted(leaders) and leaders[-1] / leaders[0] < 1.10          # the leading candidates are within 10 %
+    assert resolution["resolved_by_the_data"] is False and len(resolution["candidates_within_that_spread_of_the_best"]) > 1
+    assert any(w.code == "selection_not_resolved" for w in r.warnings)
+
+
+def test_material_class_without_stored_conductivity_stays_visible_or_takes_a_caller_value():
+    # a nanocrystalline material: the Database stores no thermal conductivity for its class (its Bsat is stored at 25 degC only)
+    request = dict(DAB, data_source="design_view", materials=["AT&M 1K107"], material_offer_policy="standard_size_equivalent",
+                   cores=["core.mas-shape-00135"], temperature={"value": 25, "unit": "degC"})
+    r = api.design_transformer_from_waveforms(**request)
+    assert r.data["materials_considered"][0]["evaluable"], r.data["materials_considered"][0]["reasons"]
+    rows = r.data["candidates_without_thermal_check"]
+    assert rows, r.data.get("infeasible_summary")
+    assert all(row["thermal"]["method"] == "not_evaluated" and "thermal.core_thermal_conductivity" in row["thermal"]["reason"] for row in rows)
+    assert any(w.code == "thermal_not_evaluated" for w in r.warnings) and not r.data.get("candidates")
+    supplied = api.design_transformer_from_waveforms(**request, thermal={"core_thermal_conductivity": {"value": 10, "unit": "W/m/K"}})
+    assert any(a.id == "core_thermal_conductivity" for a in supplied.assumptions)
+    assert not supplied.data.get("candidates_without_thermal_check")

@@ -136,6 +136,7 @@ documentation:
   - docs/audit-v0.1.md
   - docs/migration-v0.3.md
   - docs/review-v0.3.0.md
+  - docs/design-view.md
   - docs/models.md
   - docs/verification.md
   - docs/api.md

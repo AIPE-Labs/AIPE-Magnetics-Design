@@ -298,6 +298,8 @@ class MaterialContext:
     bsat_status: str | None
     reasons: list[str] = field(default_factory=list)
     loss_notes: list[str] = field(default_factory=list)
+    #: evaluator of a second loss description of the same material (design view only); never used for the selection
+    alternative: Any = None
 
     @property
     def id(self) -> str:
@@ -366,7 +368,15 @@ def _view_material_contexts(request: WaveformInformedTransformerRequest, frequen
         except AIPEMagneticsError as error:
             reasons.append(f"loss model: {error.message}")
             evaluator = None
-        out.append(MaterialContext(data=md, evaluator=evaluator, bsat=bsat, bsat_status=bsat_status, reasons=reasons, loss_notes=notes))
+        alternative = None
+        if evaluator is not None:
+            try:
+                other = md.loss_evaluator("typed" if request.loss_model_preference == "published" else "published")
+                alternative = other if type(other) is not type(evaluator) else None
+            except AIPEMagneticsError:
+                alternative = None
+        out.append(MaterialContext(data=md, evaluator=evaluator, bsat=bsat, bsat_status=bsat_status, reasons=reasons, loss_notes=notes,
+                                   alternative=alternative))
     return out
 
 
@@ -722,7 +732,14 @@ def thermal_estimate(layout: Layout, core: CoreData, material: MaterialContext, 
     """Electrothermal estimate: E cores through the thermal network (core + winding nodes), others as a lumped surface."""
     from aipe_magnetics_design.data_access import physical_property
     cooling = _cooling(request)
-    k_core = physical_property(material.data.material_class or "ferrite_mnzn", "thermal_conductivity").value
+    if request.thermal.core_thermal_conductivity is not None:
+        k_core = request.thermal.core_thermal_conductivity.value   # caller-supplied, recorded as an assumption by the design function
+    else:
+        try:
+            k_core = physical_property(material.data.material_class or "ferrite_mnzn", "thermal_conductivity").value
+        except DataNotFoundError:
+            raise DataNotFoundError(f"no thermal conductivity is stored for material class {material.data.material_class!r}; supply "
+                                    "thermal.core_thermal_conductivity to evaluate the thermal step") from None
     if layout.fidelity == "parametric_e_core" and layout.geometry is not None:
         from aipe_magnetics_design.design.common import electrothermal, pack_conductivities
         from aipe_magnetics_design.simulation.thermal.network import solve_thermal_network
@@ -784,7 +801,8 @@ def _conductor_options(request: WaveformInformedTransformerRequest, i1: float, i
 
 def evaluate_candidate(*, request: WaveformInformedTransformerRequest, excitation: TransformerExcitation, material: MaterialContext, core: CoreData,
                        n1: int, n2: int, kind: str, cond_p: ConductorSpec, cond_s: ConductorSpec, arrangement: str, tags: dict[str, Any],
-                       core_loss_density: Any, bsat: float, b_allow: float, ae_minimum: float | None = None) -> dict[str, Any]:
+                       core_loss_density: Any, bsat: float, b_allow: float, ae_minimum: float | None = None,
+                       ve_maximum: float | None = None) -> dict[str, Any]:
     f = excitation.frequency
     t_design = request.temperature.value
     ae, ve = core.effective_area, core.effective_volume
@@ -825,6 +843,22 @@ def evaluate_candidate(*, request: WaveformInformedTransformerRequest, excitatio
     row["loss_density_W_per_m3"] = pv
     row["core_loss_W"] = pv * ve
     row["core_loss_notes"] = pv_notes
+    if material.alternative is not None:
+        # second loss description of the same material: reported for every candidate, never used for the selection
+        try:
+            alt = float(material.alternative.loss_density(f, b_pk, t_design, excitation.flux_shape(), policy="warn").loss_density)
+            row["core_loss_alternative_W"] = alt * ve
+            row["core_loss_alternative_relative"] = alt / pv - 1.0 if pv else None
+        except AIPEMagneticsError as error:
+            row["core_loss_alternative_note"] = f"second loss description not evaluable: {error.message}"
+    if ae_minimum is not None and 0 < ae_minimum < ae and ve_maximum is not None:
+        # loss side of the dimension tolerances: highest flux density (smallest Ae) in the largest volume
+        try:
+            worst = float(material.evaluator.loss_density(f, b_pk * ae / ae_minimum, t_design, excitation.flux_shape(), policy="warn").loss_density)
+            row["core_loss_at_unfavourable_tolerance_W"] = worst * ve_maximum
+            row["core_loss_at_unfavourable_tolerance_relative"] = worst * ve_maximum / (pv * ve) - 1.0 if pv else None
+        except AIPEMagneticsError as error:
+            row["core_loss_at_unfavourable_tolerance_note"] = error.message
     if request.loss_density_target is not None and pv > request.loss_density_target.value * (1 + 1e-9):
         violate("core_loss_density_target", f"core loss density {pv / 1e3:.0f} kW/m^3 exceeds the target {request.loss_density_target.value / 1e3:.0f} kW/m^3")
     # layout
@@ -1145,7 +1179,8 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
                         try:
                             row = evaluate_candidate(request=request, excitation=excitation, material=material, core=core, n1=n1, n2=n2, kind=kind,
                                                      cond_p=cond_p, cond_s=cond_s, arrangement=arrangement, tags=tags, core_loss_density=core_loss_density,
-                                                     bsat=material.bsat, b_allow=b_policy, ae_minimum=ae_min)
+                                                     bsat=material.bsat, b_allow=b_policy, ae_minimum=ae_min,
+                                                     ve_maximum=effective_volume_maximum(request, core))
                         except AIPEMagneticsError as error:
                             row = {"id": f"{core.name}|{material.data.grade}|{n1}:{n2}|{kind}|{arrangement}", "core": core.id, "core_name": core.name,
                                    "material": material.id, "feasible": False, "evaluation": "incomplete", "violations": [error.message],
@@ -1156,6 +1191,40 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
     infeasible = [c for c in candidates if not c["feasible"]]
     result.data["candidates"] = feasible[: request.max_candidates]
     result.data["candidate_counts"] = {"evaluated": len(candidates), "feasible": len(feasible), "infeasible": len(infeasible)}
+    # candidates that pass every evaluated check but whose thermal step could not be evaluated: visible, ranked, not selectable
+    unchecked = [c for c in infeasible if c.get("violation_codes") == ["thermal_not_evaluated"] and c.get("total_loss_W") is not None]
+    unchecked.sort(key=lambda c: c["total_loss_W"])
+    result.data["candidates_without_thermal_check"] = unchecked[: request.max_candidates]
+    if unchecked:
+        result.warn("thermal_not_evaluated", f"{len(unchecked)} candidate(s) pass every other check but have no thermal estimate "
+                    f"({unchecked[0]['thermal'].get('reason')}); they are listed in data.candidates_without_thermal_check and were not eligible for selection.")
+    if request.thermal.core_thermal_conductivity is not None:
+        result.assume("core_thermal_conductivity", f"Core thermal conductivity {request.thermal.core_thermal_conductivity.value:g} W/m/K supplied by the "
+                      "caller and used for every candidate material.", "user_input", ["temperature_rise"])
+    if request.data_source == "design_view":
+        klass = ("published by the source for every material (one provenance)" if request.loss_model_preference == "published"
+                 else "AIPE's typed sets where stored, otherwise the published record (mixed provenance)")
+        result.data["search"]["ranking_loss_model_class"] = {"preference": request.loss_model_preference, "description": klass}
+        leaders = feasible[:5]
+        with_alternative = [c for c in leaders if c.get("core_loss_alternative_W") is not None]
+        if with_alternative:
+            def alternative_total(c: dict[str, Any]) -> float:
+                return c["total_loss_W"] - c["core_loss_W"] + c.get("core_loss_alternative_W", c["core_loss_W"])
+            reordered = sorted(leaders, key=alternative_total)
+            spread = max(abs(c["core_loss_alternative_W"] - c["core_loss_W"]) / c["total_loss_W"] for c in with_alternative)
+            within = [c["id"] for c in leaders if c["total_loss_W"] <= leaders[0]["total_loss_W"] * (1.0 + spread)]
+            resolved = len(within) <= 1 and reordered[0]["id"] == leaders[0]["id"]
+            result.data["selection_resolution"] = {
+                "resolved_by_the_data": resolved, "leading_candidates": [c["id"] for c in leaders],
+                "total_loss_W": [c["total_loss_W"] for c in leaders], "total_loss_with_second_description_W": [alternative_total(c) for c in leaders],
+                "order_with_second_description": [c["id"] for c in reordered],
+                "ranking_changes_with_second_description": [c["id"] for c in reordered] != [c["id"] for c in leaders],
+                "loss_description_spread_relative_to_total": spread, "candidates_within_that_spread_of_the_best": within}
+            if not resolved:
+                result.warn("selection_not_resolved", f"{len(within)} of the leading candidates lie within {spread:.0%} of the best total loss, which is the "
+                            "difference between the two loss descriptions of their materials"
+                            + ("; the order changes under the second description" if reordered[0]["id"] != leaders[0]["id"] else "")
+                            + ". The data do not resolve the choice among them; the first is reported as selected.")
     reasons: dict[str, int] = {}
     for c in infeasible:
         for code in c.get("violation_codes") or ["incomplete_evaluation"]:
@@ -1340,6 +1409,19 @@ def effective_area_minimum(request: WaveformInformedTransformerRequest, core: Co
         return None
     span = (derivation.get("tolerance_span") or {}).get("range")
     return None if not span else float(span["effective_area"]["min"])
+
+
+def effective_volume_maximum(request: WaveformInformedTransformerRequest, core: CoreData) -> float | None:
+    """Largest ``Ve`` of a design-view core over the range ends of its tolerance-only dimensions; None when it has no such span."""
+    if request.data_source != "design_view":
+        return None
+    from aipe_magnetics_design import design_view as dv
+    try:
+        _core, derivation = dv.derived_core(core.id, rule=request.tolerance_rule)
+    except AIPEMagneticsError:
+        return None
+    span = (derivation.get("tolerance_span") or {}).get("range")
+    return None if not span else float(span["effective_volume"]["max"])
 
 
 def screen_pairs(request: WaveformInformedTransformerRequest, excitation: TransformerExcitation, materials: list[MaterialContext],

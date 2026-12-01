@@ -784,7 +784,7 @@ def _conductor_options(request: WaveformInformedTransformerRequest, i1: float, i
 
 def evaluate_candidate(*, request: WaveformInformedTransformerRequest, excitation: TransformerExcitation, material: MaterialContext, core: CoreData,
                        n1: int, n2: int, kind: str, cond_p: ConductorSpec, cond_s: ConductorSpec, arrangement: str, tags: dict[str, Any],
-                       core_loss_density: Any, bsat: float, b_allow: float) -> dict[str, Any]:
+                       core_loss_density: Any, bsat: float, b_allow: float, ae_minimum: float | None = None) -> dict[str, Any]:
     f = excitation.frequency
     t_design = request.temperature.value
     ae, ve = core.effective_area, core.effective_volume
@@ -809,10 +809,17 @@ def evaluate_candidate(*, request: WaveformInformedTransformerRequest, excitatio
 
     if abs(row["turns_ratio_error"]) > request.turns_ratio_tolerance + 1e-9:
         violate("turns_ratio", f"turns ratio {n1}:{n2} deviates {row['turns_ratio_error']:+.1%} from the target")
-    if b_max >= bsat:
-        violate("saturation", f"saturation: B_max {b_max:.3f} T >= Bsat {bsat:.3f} T")
-    elif b_max > b_allow * (1 + 1e-9):
-        violate("flux_limit", f"flux limit: B_max {b_max:.3f} T > allowed {b_allow:.3f} T")
+    b_check, where = b_max, ""
+    if ae_minimum is not None and 0 < ae_minimum < ae:
+        # dimensions published as tolerance ranges: the flux limit must hold at the smallest area inside the ranges
+        b_check = b_max * ae / ae_minimum
+        where = " at the smallest effective area within the published tolerances"
+        row.update({"effective_area_m2": ae, "effective_area_minimum_m2": ae_minimum, "flux_density_max_at_minimum_area_T": b_check,
+                    "saturation_margin_at_minimum_area": 1.0 - b_check / bsat})
+    if b_check >= bsat:
+        violate("saturation", f"saturation: B_max {b_check:.3f} T >= Bsat {bsat:.3f} T{where}")
+    elif b_check > b_allow * (1 + 1e-9):
+        violate("flux_limit", f"flux limit: B_max {b_check:.3f} T > allowed {b_allow:.3f} T{where}")
     # core loss at the design temperature (actual flux waveform)
     pv, pv_notes = core_loss_density(n1, t_design)
     row["loss_density_W_per_m3"] = pv
@@ -1118,7 +1125,8 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
                     loss_cache[key] = (float(ev.loss_density), sorted(set(ev.warnings)) + ([f"temperature interpolation between {ev.sets}"] if ev.interpolated else []))
                 return loss_cache[key]
 
-            n1_min = int(math.ceil(excitation.flux_linkage_peak_to_peak / (2.0 * ae * b_policy) - 1e-9))
+            ae_min = effective_area_minimum(request, core)
+            n1_min = int(math.ceil(excitation.flux_linkage_peak_to_peak / (2.0 * (ae_min or ae) * b_policy) - 1e-9))
             n1_min = max(1, n1_min)
             if request.loss_density_target is not None:
                 n = n1_min
@@ -1137,7 +1145,7 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
                         try:
                             row = evaluate_candidate(request=request, excitation=excitation, material=material, core=core, n1=n1, n2=n2, kind=kind,
                                                      cond_p=cond_p, cond_s=cond_s, arrangement=arrangement, tags=tags, core_loss_density=core_loss_density,
-                                                     bsat=material.bsat, b_allow=b_policy)
+                                                     bsat=material.bsat, b_allow=b_policy, ae_minimum=ae_min)
                         except AIPEMagneticsError as error:
                             row = {"id": f"{core.name}|{material.data.grade}|{n1}:{n2}|{kind}|{arrangement}", "core": core.id, "core_name": core.name,
                                    "material": material.id, "feasible": False, "evaluation": "incomplete", "violations": [error.message],
@@ -1188,6 +1196,27 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
         result.warn("loss_model_status", f"Core-loss parameters of {sel_material.data.name}: {description['verification']} ({description['id']}).")
         result.limit("loss_model_status", f"The core-loss model of the selected material is used as stored: {description['verification']}. "
                      + (description.get("validity_note") or "Its fitted ranges are those of the typed parameter sets."))
+        other = "published" if not isinstance(sel_material.evaluator, dv.PublishedLossEvaluator) else "typed"
+        try:
+            alternative = sel_material.data.loss_evaluator(other)
+        except AIPEMagneticsError:
+            alternative = None
+        if alternative is not None and type(alternative) is not type(sel_material.evaluator):
+            # the material has two loss descriptions: the one not used is reported as a sensitivity, never dropped silently
+            try:
+                alt = alternative.loss_density(f, best["flux_density_peak_T"], t_design, shape, policy="warn")
+                alt_description = sel_material.data.loss_model_description(alternative)
+                result.data["loss_model_sensitivity"] = {
+                    "used": description["id"], "alternative": alt_description["id"], "alternative_verification": alt_description["verification"],
+                    "loss_density_used_W_per_m3": best["loss_density_W_per_m3"], "loss_density_alternative_W_per_m3": float(alt.loss_density),
+                    "core_loss_used_W": best["core_loss_W"], "core_loss_alternative_W": float(alt.loss_density) * sel_core.effective_volume,
+                    "relative_difference": float(alt.loss_density) / best["loss_density_W_per_m3"] - 1.0,
+                    "note": "same core, turns and flux; the selection was made with the model named in 'used'"}
+                result.warn("loss_model_sensitivity", f"{sel_material.data.name} has a second loss description ({alt_description['id']}, "
+                            f"{alt_description['verification']}): it gives {float(alt.loss_density) / best['loss_density_W_per_m3'] - 1.0:+.0%} core loss "
+                            "for the selected design.")
+            except AIPEMagneticsError as error:
+                result.data["loss_model_sensitivity"] = {"used": description["id"], "alternative_not_evaluable": error.message}
         _core, derivation = dv.derived_core(sel_core.id, rule=request.tolerance_rule)
         result.data["core_derivation"] = derivation
         if derivation.get("effective_parameters") == "computed_from_dimensions":
@@ -1200,8 +1229,10 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
                 volume = span["relative_to_rule"]["effective_volume"]
                 result.assume("core_dimension_tolerance", f"Dimensions {', '.join(span['letters'])} of {sel_core.name} are published as tolerance ranges "
                               f"only; the {derivation['tolerance_rule']} is used. Between the range ends Ae moves {area['min']:+.1%} .. {area['max']:+.1%} "
-                              f"and Ve {volume['min']:+.1%} .. {volume['max']:+.1%}; flux density scales inversely with Ae.", "engineering_judgement",
-                              ["flux_density_peak", "core_loss"])
+                              f"and Ve {volume['min']:+.1%} .. {volume['max']:+.1%}. The primary turns are sized and the flux limit is checked at the smallest Ae "
+                              f"of that range (B_max {best.get('flux_density_max_at_minimum_area_T', float('nan')):.3f} T there, "
+                              f"{best['flux_density_max_T']:.3f} T at the {derivation['tolerance_rule']}); losses are reported at the "
+                              f"{derivation['tolerance_rule']}.", "engineering_judgement", ["flux_density_peak", "core_loss", "turns_primary"])
             if derivation.get("coil_former"):
                 result.assume("coil_former", f"{sel_core.name}: {derivation['coil_former']['note']} (tube {BOBBIN_TUBE * 1e3:.1f} mm, flange "
                               f"{BOBBIN_FLANGE * 1e3:.1f} mm).", "default", ["window_fill", "copper_loss", "leakage_inductance"])
@@ -1298,6 +1329,19 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
     return result
 
 
+def effective_area_minimum(request: WaveformInformedTransformerRequest, core: CoreData) -> float | None:
+    """Smallest ``Ae`` of a design-view core over the range ends of its tolerance-only dimensions; None when it has no such span."""
+    if request.data_source != "design_view":
+        return None
+    from aipe_magnetics_design import design_view as dv
+    try:
+        _core, derivation = dv.derived_core(core.id, rule=request.tolerance_rule)
+    except AIPEMagneticsError:
+        return None
+    span = (derivation.get("tolerance_span") or {}).get("range")
+    return None if not span else float(span["effective_area"]["min"])
+
+
 def screen_pairs(request: WaveformInformedTransformerRequest, excitation: TransformerExcitation, materials: list[MaterialContext],
                  cores: list[CoreData], options: list[tuple[str, ConductorSpec, ConductorSpec, dict[str, Any]]]) -> dict[str, Any]:
     """Screening estimate for every offered material / core pair; the best ``request.screen_keep`` go to the detailed evaluation.
@@ -1329,7 +1373,8 @@ def screen_pairs(request: WaveformInformedTransformerRequest, excitation: Transf
             if core.effective_area is None or core.effective_volume is None or core.mean_turn_length is None or window is None:
                 dropped["no_effective_parameters_or_window"] = dropped.get("no_effective_parameters_or_window", 0) + 1
                 continue
-            n1 = max(1, int(math.ceil(lam_pp / (2.0 * core.effective_area * b_policy) - 1e-9)))
+            ae_sizing = effective_area_minimum(request, core) or core.effective_area
+            n1 = max(1, int(math.ceil(lam_pp / (2.0 * ae_sizing * b_policy) - 1e-9)))
             try:
                 density = float(material.evaluator.loss_density(f, lam_pp / (2.0 * n1 * core.effective_area), t_design, shape, policy="warn").loss_density)
                 if request.loss_density_target is not None:

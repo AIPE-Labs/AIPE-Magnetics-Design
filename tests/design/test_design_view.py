@@ -87,3 +87,24 @@ def test_whole_view_search_counts_what_it_searched():
     assert screening["pairs_offered"] > 100 and screening["pairs_kept"] == 12 == len(screening["kept"])
     assert screening["pairs_offered"] == screening["pairs_estimated"] + sum(screening["pairs_dropped"].values())
     assert r.data["candidate_counts"]["feasible"] > 0
+
+
+def test_tolerance_only_cores_are_checked_at_the_smallest_area_and_the_second_loss_model_is_reported():
+    r = api.design_transformer_from_waveforms(**DAB, materials=["TDK N87"], data_source="design_view")
+    assert r.status == "ok", [e.message for e in r.errors]
+    best = r.data["candidates"][0]
+    # flux limit checked at the smallest Ae inside the published tolerance ranges, losses reported at the midpoint
+    assert best["effective_area_minimum_m2"] < best["effective_area_m2"]
+    assert best["flux_density_max_at_minimum_area_T"] == pytest.approx(best["flux_density_max_T"] * best["effective_area_m2"] / best["effective_area_minimum_m2"])
+    assert best["flux_density_max_at_minimum_area_T"] <= best["flux_density_allowed_T"]
+    assert "smallest Ae" in next(a.statement for a in r.assumptions if a.id == "core_dimension_tolerance")
+    # N87 has AIPE's typed sets and a published record: the one not used is a stated sensitivity
+    sensitivity = r.data["loss_model_sensitivity"]
+    assert sensitivity["alternative"].startswith("loss-model.mas-tdk-n87") and sensitivity["alternative_verification"] == DEFAULT_VERIFICATION
+    assert sensitivity["core_loss_alternative_W"] == pytest.approx(sensitivity["core_loss_used_W"] * (1 + sensitivity["relative_difference"]))
+    assert any(w.code == "loss_model_sensitivity" for w in r.warnings)
+    # a flux-limited request: the turns follow the smallest area, so the limit holds there
+    tight = api.design_transformer_from_waveforms(frequency=KHZ100, turns_ratio_target=2.0, waveforms=SPS, materials=["TDK N87"], data_source="design_view",
+                                                  cores=["core.mas-shape-00135"])
+    rows = tight.data["candidates"] or []
+    assert rows and all(row["flux_density_max_at_minimum_area_T"] <= row["flux_density_allowed_T"] * (1 + 1e-9) for row in rows)

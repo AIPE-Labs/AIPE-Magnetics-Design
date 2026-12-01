@@ -278,5 +278,5 @@ def shapes_offered_in(material_name: str, family: str = "e") -> set[str]:
         offset += 1000
 
 
-__all__ = ["BOBBIN_ASSUMPTION", "E_OUTLINE", "TYPED_SETS_STATUS", "ViewMaterial", "available", "derived_core", "shapes_offered_in",
+__all__ = ["BOBBIN_ASSUMPTION", "E_OUTLINE", "PublishedLossEvaluator", "TYPED_SETS_STATUS", "ViewMaterial", "available", "derived_core", "shapes_offered_in",
            "view_material", "view_material_ids", "view_shape_ids"]

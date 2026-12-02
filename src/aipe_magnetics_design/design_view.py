@@ -105,6 +105,14 @@ class ViewMaterial:
     status: Mapping[str, str] = field(default_factory=dict)
     synthetic: bool = False
     record_schema_version: str | None = None
+    bh_tables: tuple[str, ...] = ()
+
+    def bh_curve(self) -> Any:
+        """Stored magnetisation curve (:class:`BHCurve`) of the first B-H table; ``DataNotFoundError`` when none is stored."""
+        from aipe_magnetics_design.models.empirical.bh_curve import curve_from_table
+        if not self.bh_tables:
+            raise DataNotFoundError(f"{self.id} stores no B-H curve; the inductance under bias cannot be evaluated")
+        return curve_from_table(_api().get_table(self.bh_tables[0]))
 
     def has_saturation_data(self) -> bool:
         return any(not math.isnan(point[0]) for point in self.saturation_points)
@@ -169,7 +177,8 @@ def view_material(query: str) -> ViewMaterial:
         initial_permeability=scalar("initial_permeability"), density=scalar("density"), resistivity=scalar("resistivity"),
         curie_temperature=scalar("curie_temperature"), saturation_points=saturation, steinmetz_sets=typed_sets,
         published_models=tuple(loss.get("models") or ()), sources=_sources(view.get("provenance") or {}),
-        status={name: item.get("status") for name, item in quantities.items()})
+        status={name: item.get("status") for name, item in quantities.items()},
+        bh_tables=tuple(t["id"] for t in (quantities.get("bh_curve_data") or {}).get("tables") or [] if t.get("rows") in ("inline", "local")))
 
 
 def view_material_ids(*, uses: Sequence[str] = ("sizing",), loss_model: str | None = "steinmetz") -> list[str]:

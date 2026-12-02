@@ -14,6 +14,12 @@
   check; winding layout for ring cores (`geometry/toroid_winding.py`); stress taken from an AIPE-Core Component
   Stress inductor slot or from a DC current with ripple. See `docs/ring-core-inductor.md`.
 
+### Changed
+
+- The design-view search no longer excludes a material that stores no density (13 more materials are listed, 108 in
+  all). Density gives the core mass only; a candidate without it reports the mass as not evaluated. The 10 kW DAB
+  example selects the same design with the same numbers.
+
 ## 0.5.1 — 2026-12-02
 
 Maintenance release; no design number changes.

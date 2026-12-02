@@ -181,8 +181,12 @@ def view_material(query: str) -> ViewMaterial:
         bh_tables=tuple(t["id"] for t in (quantities.get("bh_curve_data") or {}).get("tables") or [] if t.get("rows") in ("inline", "local")))
 
 
-def view_material_ids(*, uses: Sequence[str] = ("sizing",), loss_model: str | None = "steinmetz") -> list[str]:
-    """Ids of the materials whose ``uses`` are complete and, when given, that store a loss model of that architecture."""
+def view_material_ids(*, uses: Sequence[str] = ("saturation_check", "inductance"), loss_model: str | None = "steinmetz") -> list[str]:
+    """Ids of the materials whose ``uses`` are complete and, when given, that store a loss model of that architecture.
+
+    The default asks for stored Bsat and initial permeability. Density is not required: it is needed for the core mass
+    only, and a candidate of a material without it reports the mass as not evaluated.
+    """
     rows = _api().list_material_views(use=list(uses), loss_model=loss_model)
     return [row["id"] for row in rows]
 

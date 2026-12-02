@@ -1010,6 +1010,8 @@ def evaluate_candidate(*, request: WaveformInformedTransformerRequest, excitatio
     copper_mass = COPPER_DENSITY * sum(l.turns * l.mean_turn_length * l.conductor.copper_area(layout.winding_height) for l in layout.layers)
     core_mass = core.mass if core.mass is not None else (material.data.density * ve if material.data.density else None)
     row["mass_kg"] = None if core_mass is None else core_mass + copper_mass
+    if core_mass is None:
+        row["mass_not_evaluated"] = "neither a core mass nor a material density is stored"
     row["copper_mass_kg"] = copper_mass
     row["core_volume_m3"] = ve
     # thermal

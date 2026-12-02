@@ -27,7 +27,8 @@ from aipe_magnetics_database.common.errors import DataNotFoundError, OutOfDomain
 from aipe_magnetics_database.common.results import SourceReference
 from aipe_magnetics_design.data_access import CoreData, LossEvaluator
 from aipe_magnetics_design.geometry import effective as ef
-from aipe_magnetics_design.models.empirical.published_loss import ARCHITECTURES, PublishedLossEvaluator
+from aipe_magnetics_design.models.empirical.published_loss import (ARCHITECTURES, ManufacturerLossEvaluator,
+                                                                  PublishedLossEvaluator, evaluator_from_models)
 
 #: MAS dimension letters of an E core -> the outline names of the parametric E-core model.
 E_OUTLINE = {"A": "length_a", "B": "height_b_half", "C": "depth_c", "D": "window_height_half", "E": "window_width_total",
@@ -130,9 +131,8 @@ class ViewMaterial:
         """Evaluator of the loss model: the typed sets (``prefer='typed'``, when stored) or a published record."""
         if self.steinmetz_sets and prefer == "typed":
             return LossEvaluator(self.id, self.steinmetz_sets)
-        for record in self.published_models:
-            if record.get("architecture") in ARCHITECTURES:
-                return PublishedLossEvaluator(self.id, record)
+        if any(record.get("architecture") in ARCHITECTURES for record in self.published_models):
+            return evaluator_from_models(self.id, self.published_models)
         if self.steinmetz_sets:
             return LossEvaluator(self.id, self.steinmetz_sets)
         stored = sorted({str(record.get("architecture")) for record in self.published_models})
@@ -141,7 +141,7 @@ class ViewMaterial:
 
     def loss_model_description(self, evaluator: Any) -> dict[str, Any]:
         """Identity and verification status of the loss model an evaluator stands for; goes into results and reports."""
-        if isinstance(evaluator, PublishedLossEvaluator):
+        if isinstance(evaluator, (PublishedLossEvaluator, ManufacturerLossEvaluator)):
             return evaluator.describe()
         return {"id": ", ".join(s.id for s in self.steinmetz_sets), "architecture": "steinmetz (typed parameter sets)",
                 "verification": TYPED_SETS_STATUS, "source_id": None}
@@ -299,5 +299,5 @@ def shapes_offered_in(material_name: str, family: str = "e") -> set[str]:
         offset += 1000
 
 
-__all__ = ["BOBBIN_ASSUMPTION", "E_OUTLINE", "PublishedLossEvaluator", "TYPED_SETS_STATUS", "ViewMaterial", "available", "derived_core", "shapes_offered_in",
+__all__ = ["BOBBIN_ASSUMPTION", "E_OUTLINE", "ManufacturerLossEvaluator", "PublishedLossEvaluator", "TYPED_SETS_STATUS", "ViewMaterial", "available", "derived_core", "shapes_offered_in",
            "view_material", "view_material_ids", "view_shape_ids"]

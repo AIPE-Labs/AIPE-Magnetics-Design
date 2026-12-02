@@ -1423,7 +1423,7 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
         result.warn("loss_model_status", f"Core-loss parameters of {sel_material.data.name}: {description['verification']} ({description['id']}).")
         result.limit("loss_model_status", f"The core-loss model of the selected material is used as stored: {description['verification']}. "
                      + (description.get("validity_note") or "Its fitted ranges are those of the typed parameter sets."))
-        other = "published" if not isinstance(sel_material.evaluator, dv.PublishedLossEvaluator) else "typed"
+        other = "published" if not isinstance(sel_material.evaluator, (dv.PublishedLossEvaluator, dv.ManufacturerLossEvaluator)) else "typed"
         try:
             alternative = sel_material.data.loss_evaluator(other)
         except AIPEMagneticsError:

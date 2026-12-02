@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 from aipe_magnetics_database.common.errors import DataNotFoundError, OutOfDomainError
@@ -90,10 +91,87 @@ def test_non_positive_temperature_factor_and_unknown_architectures_are_refused()
         {"k": 1.0, "alpha": 1.5, "beta": 2.5, "ct0": 1.0, "ct1": 0.02, "ct2": 0.0, "minimumFrequency": 1e4, "maximumFrequency": 1e6}]}}
     with pytest.raises(OutOfDomainError, match="temperature factor"):
         PublishedLossEvaluator("m", bad).loss_density(1e5, 0.1, 273.15 + 60, FluxShape.sinusoid())
-    with pytest.raises(DataNotFoundError, match="not implemented"):
+    with pytest.raises(DataNotFoundError, match="not the Steinmetz form"):
         PublishedLossEvaluator("m", {"id": "q", "architecture": "micrometals", "coefficients": {}})
-    with pytest.raises(DataNotFoundError, match="stored: micrometals"):
-        evaluator_from_models("m", [{"id": "q", "architecture": "micrometals"}])
-    assert evaluator_from_models("m", [{"id": "q", "architecture": "micrometals"}, N87]).record_id == N87["id"]
+    with pytest.raises(DataNotFoundError, match="stored: roshen"):
+        evaluator_from_models("m", [{"id": "q", "architecture": "roshen"}])
+    assert evaluator_from_models("m", [{"id": "q", "architecture": "roshen"}, N87]).record_id == N87["id"]
     with pytest.raises(DataNotFoundError, match="coefficient 'alpha'"):
         steinmetz_ranges({"id": "w", "coefficients": {"ranges": [{"k": 1.0, "beta": 2.0}]}})
+
+
+# ---- manufacturer curve fits ------------------------------------------------------------------------------------
+from aipe_magnetics_design.models.empirical.published_loss import (  # noqa: E402
+    MANUFACTURER_EQUATION_BASIS, ManufacturerLossEvaluator, published_evaluator)
+
+
+def _record(architecture, **coefficients):
+    return {"id": f"loss-model.test-{architecture}", "architecture": architecture, "coefficients": coefficients,
+            "source_id": "openmagnetics_mas", "verification": "published by the source; not re-fitted or verified by AIPE"}
+
+
+F, B, T = 100e3, 0.1, 373.15
+# coefficients of stored records (Database v0.4.0); expected values written out from the equations by hand
+MANUFACTURER_CASES = [
+    ("magnetics", dict(a=0.5024173251603227, b=2.18, c=1.69),
+     0.5024173251603227 * B ** 2.18 * F ** 1.69),
+    ("micrometals", dict(a=1e-09, b=0.000128142450043, c=0.0007899655138580001, d=0.000204093729506),
+     F / (1e-09 / B ** 3 + 0.000128142450043 / B ** 2.3 + 0.0007899655138580001 / B ** 1.65) + 0.000204093729506 * B ** 2 * F ** 2),
+    ("poco", dict(a=1.2106, b=2.5171, c=0.0257),
+     1000 * (1.2106 * (B * 10) ** 2.5171 * F / 1000 + 0.0257 * (B * 10 * F / 1000) ** 2)),
+    ("tdg", dict(a=2.184, b=5.457, c=0.0342, d=2.034),
+     1000 * (B * 10) ** 2.184 * (5.457 * F / 1000 + 0.0342 * (F / 1000) ** 2.034)),
+]
+
+
+@pytest.mark.parametrize("architecture, coefficients, expected", MANUFACTURER_CASES)
+def test_manufacturer_form_reproduces_the_reference_equation_for_a_sinusoid(architecture, coefficients, expected):
+    evaluator = published_evaluator("m", _record(architecture, **coefficients))
+    assert isinstance(evaluator, ManufacturerLossEvaluator)
+    result = evaluator.loss_density(F, B, T, FluxShape.sinusoid())
+    assert result.loss_density == pytest.approx(expected, rel=1e-12)
+    assert 1e5 < result.loss_density < 5e6          # 100 to 5000 mW/cm^3: the order of magnitude of powder cores here
+    text = " | ".join(result.warnings)
+    assert "not re-fitted or verified by AIPE" in text and MANUFACTURER_EQUATION_BASIS in text
+    assert "no temperature" in text
+    assert evaluator.loss_density(F, B, 300.0, FluxShape.sinusoid()).loss_density == result.loss_density
+
+
+@pytest.mark.parametrize("architecture, coefficients, expected", MANUFACTURER_CASES)
+def test_manufacturer_form_for_a_triangular_flux(architecture, coefficients, expected):
+    evaluator = published_evaluator("m", _record(architecture, **coefficients))
+    sine = evaluator.loss_density(F, B, T, FluxShape.sinusoid()).loss_density
+    triangle = evaluator.loss_density(F, B, T, FluxShape.triangular())
+    assert 0.85 * sine < triangle.loss_density < sine        # a symmetric triangle loses slightly less than a sinusoid
+    assert any("by AIPE, not by the source" in w for w in triangle.warnings)
+    arrays = evaluator.loss_density(F, np.array([0.0, B]), T, FluxShape.triangular()).loss_density
+    assert arrays[0] == 0.0 and arrays[1] == pytest.approx(triangle.loss_density)
+
+
+def test_term_proportional_to_frequency_does_not_depend_on_the_shape():
+    # poco with c = 0 is a pure hysteresis term (stored so for Poco NPH-L 26)
+    evaluator = published_evaluator("m", _record("poco", a=1.2, b=2.5, c=0.0))
+    sine = evaluator.loss_density(F, B, T, FluxShape.sinusoid()).loss_density
+    assert evaluator.loss_density(F, B, T, FluxShape.triangular(0.2)).loss_density == pytest.approx(sine)
+
+
+def test_eddy_term_follows_the_mean_square_rate_of_change():
+    # d B^2 f^2 for a sinusoid is d/(2 pi^2) <(dB/dt)^2>; a symmetric triangle has <(dB/dt)^2> = 16 B^2 f^2
+    evaluator = published_evaluator("m", _record("micrometals", a=1e30, b=1e30, c=1e30, d=2e-4))
+    triangle = evaluator.loss_density(F, B, T, FluxShape.triangular()).loss_density
+    assert triangle == pytest.approx(2e-4 / (2 * np.pi ** 2) * 16 * B ** 2 * F ** 2, rel=1e-6)
+
+
+def test_minor_loops_are_reported():
+    shape = FluxShape.piecewise_linear([(0, 0), (0.2, 1), (0.3, 0.6), (0.5, 1), (0.7, -1), (1, 0)])
+    result = published_evaluator("m", _record("tdg", a=2.2, b=5.4, c=0.03, d=2.0)).loss_density(F, B, T, shape)
+    assert any("minor loops" in w for w in result.warnings)
+
+
+def test_missing_coefficient_is_refused_and_steinmetz_record_is_preferred():
+    with pytest.raises(DataNotFoundError):
+        published_evaluator("m", _record("micrometals", a=1.0, b=1.0, c=1.0))
+    models = [_record("magnetics", a=1.0, b=2.0, c=1.5),
+              {"id": "s", "architecture": "steinmetz", "coefficients": {"ranges": [{"k": 1.0, "alpha": 1.5, "beta": 2.5}]}}]
+    assert evaluator_from_models("m", models).record_id == "s"
+    assert evaluator_from_models("m", models[:1]).architecture == "magnetics"

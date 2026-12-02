@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Manufacturer core-loss curve fits (`magnetics`, `micrometals`, `poco`, `tdg`) are evaluated from the Database
+  design view (`ManufacturerLossEvaluator`), with the status "published by the source; not re-fitted or verified
+  by AIPE". The equation forms and units come from the OpenMagnetics MKF reference implementation because the
+  Database records carry the coefficients only; no value has been compared with a manufacturer datasheet. The
+  transformer search is unchanged. See `docs/design-view.md`.
+
 ## 0.5.1 — 2026-12-02
 
 Maintenance release; no design number changes.

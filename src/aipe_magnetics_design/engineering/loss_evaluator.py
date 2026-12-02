@@ -100,7 +100,7 @@ class LossEvaluation:
     loss_density: float | np.ndarray
     sets: list[str]
     weights: list[float]
-    model: Literal["steinmetz", "igse"]
+    model: Literal["steinmetz", "igse", "manufacturer"]
     temperature: float
     interpolated: bool = False
     warnings: list[str] = field(default_factory=list)

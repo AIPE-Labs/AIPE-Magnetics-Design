@@ -72,7 +72,8 @@ def solve_gap(*, inductance: float, turns: int, effective_area: float, effective
 
 
 #: Outline names of the curated datasheet cores -> dimension letters (these outline values are maximum-material limits).
-CURATED_OUTLINE = {"length_a": "A", "height_b_half": "B", "depth_c": "C", "window_height_half": "D"}
+CURATED_OUTLINE = {"length_a": "A", "height_b_half": "B", "depth_c": "C", "window_height_half": "D", "window_width_total": "E",
+                   "centre_leg_width": "F"}
 
 
 def _letters(dims: dict[str, float]) -> dict[str, float]:
@@ -290,6 +291,8 @@ def design_gapped_ferrite_inductor(request: Any) -> EngineeringResult:
                     if weighted:
                         row["total_loss_weighted_W"] = sum(w * r["total_loss_W"] for w, r in zip(weights, rows)) / sum(weights)
                 row["ranking_loss_W"] = row.get("total_loss_weighted_W", row.get("total_loss_W"))
+                row["_check"] = (dims, str(derivation.get("family") or (core.shape or "")).lower(), points[rows.index(governing)].stress,
+                                 material, evaluator, core)
                 candidates.append(row)
 
     feasible = sorted((c for c in candidates if c["feasible"]), key=lambda c: c["ranking_loss_W"])
@@ -300,6 +303,19 @@ def design_gapped_ferrite_inductor(request: Any) -> EngineeringResult:
     shown = list(best_per_pair.values())
     ranking = ("total loss" if len(points) == 1 else "weighted mean of the total loss over the operating points" if weighted
                else "highest total loss over the operating points")
+    for c in candidates:
+        context = c.pop("_check", None)
+        if request.field_check and c in shown[:request.max_candidates] and context is not None:
+            dims, family, point_stress, material, evaluator, core = context
+            try:
+                if not all(k in dims for k in "ABCDEF"):
+                    raise DataNotFoundError("the dimensions A to F are not all stored")
+                from aipe_magnetics_design.design.inductors.field_check import field_check
+                c["field_check"] = field_check(design=c, dimensions=dims, family=family, stress=point_stress, conductor=conductor,
+                                               material=material, evaluator=evaluator, temperature=temperature,
+                                               effective_area=core.effective_area, effective_length=core.effective_length)
+            except Exception as error:  # noqa: BLE001 - a failed check is reported, the design stands as an unchecked design
+                c["field_check"] = {"not_run": f"{type(error).__name__}: {error}"}
     first = materials[0]
     result.data.update({
         "stress": {**source, **rc._point_summary(points[0].stress)} if len(points) == 1 else
@@ -337,8 +353,11 @@ def design_gapped_ferrite_inductor(request: Any) -> EngineeringResult:
         result.warn("loss_model_status", f"Core loss of {material.name}: {description.get('verification')}.")
     result.limit("loss_model_status", f"The core-loss model is {result.data['loss_model'].get('verification')}. "
                  + str(result.data["loss_model"].get("validity_note") or ""))
-    result.limit("no_fringing_winding_loss", "The loss that the fringing field of the gap induces in the turns next to it is not modelled. "
-                 "For a single centre-leg gap it can exceed the DC copper loss; the copper loss given here is a lower bound.")
+    result.limit("no_fringing_winding_loss", "The analytical design does not model the loss that the fringing field of the gap induces in "
+                 "the winding, and it ranks without it. On the three checked example designs (35 uH, 100 kHz, litz 0.1 mm, gap at the "
+                 "limit) the 2-D field check gives a winding loss 8 to 16 times the analytical copper loss and a total loss 2.8 to 3.2 "
+                 "times the analytical total. The copper loss given is a lower bound; data.field_check gives the field figures of the "
+                 "selected design when the check ran.")
     result.limit("no_proximity_effect", "Winding loss uses the skin effect of one isolated conductor per harmonic; proximity effect between "
                  "turns and layers is not modelled.")
     result.limit("loss_without_bias", "The published loss fits do not depend on DC bias; a DC flux offset is reported and not accounted for.")
@@ -374,6 +393,23 @@ def design_gapped_ferrite_inductor(request: Any) -> EngineeringResult:
     if abs(best["flux_density_offset_T"]) > 1e-3 * max(best["flux_density_ac_amplitude_T"], 1e-12):
         result.warn("dc_bias", f"The flux has a DC offset of {best['flux_density_offset_T']:.3f} T. It is included in the flux-limit check; "
                     "the core-loss fit does not depend on it.")
+    check = best.get("field_check") or {}
+    if "total_loss_field_W" in check:
+        result.data["field_check"] = check
+        result.add_value("total_loss_field", "Total loss from the 2-D field check of the selected design", Quantity(value=check["total_loss_field_W"], unit="W"),
+                         status="estimated", note="2-D planar field solution; not used for the ranking")
+        result.add_value("winding_loss_field", "Winding loss with the gap present, from the 2-D field check",
+                         Quantity(value=check["winding_loss_field_W"], unit="W"), status="estimated")
+        result.add_value("inductance_field", "Inductance from the 2-D field energy", Quantity(value=check["inductance_field_H"], unit="H"),
+                         status="estimated")
+        if check["total_loss_field_over_analytical"] > 1.25 or abs(check["inductance_field_over_required"] - 1.0) > 0.1:
+            result.warn("field_check_disagrees", f"2-D field check of the selected design: winding loss {check['winding_loss_field_W']:.1f} W "
+                        f"with the gap present against {check['copper_loss_analytical_W']:.1f} W computed analytically, total loss "
+                        f"{check['total_loss_field_W']:.1f} W against {check['total_loss_analytical_W']:.1f} W, inductance "
+                        f"{check['inductance_field_over_required']:.2f} of the required value. The ranking uses the analytical figures and "
+                        "is therefore not a ranking by the real loss.")
+    elif request.field_check:
+        result.warn("field_check_not_run", "The 2-D field check of the selected design was not run: " + str(check.get("not_run") or "unknown reason"))
     if best["turns"] == best.get("turns_at_gap_limit"):
         result.warn("turns_set_by_gap_limit", "The turn count of the selected design is set by the gap limit, not by a loss minimum: the "
                     "computed loss would still fall with more turns and a larger gap, which the model cannot judge.")

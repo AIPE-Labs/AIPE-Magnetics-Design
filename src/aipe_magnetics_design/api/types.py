@@ -872,6 +872,8 @@ class GappedFerriteInductorRequest(_Spec):
     current_density: Quantity = Field(default_factory=lambda: Quantity(value=4.0e6, unit="A/m^2"))
     window_utilisation: float = Field(default=0.8, gt=0, le=1, strict=True,
                                       description="share of the usable coil-former window the winding may take (square packing)")
+    field_check: bool = Field(default=True, description="run the 2-D field check (inductance, winding loss with the gap present) on the "
+                              "listed candidates; it is reported, never used for the ranking")
     max_gap_over_window_height: float = Field(default=0.1, gt=0, le=0.5, strict=True, description="largest gap considered, as a fraction "
                                               "of the window height (the fringing-field winding loss is not modelled)")
     thermal: ThermalSpec | None = Field(default_factory=ThermalSpec)

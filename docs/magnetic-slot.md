@@ -53,8 +53,10 @@ The transformer's core loss is the same at both points (same voltages), only the
 
 - The construction of a single-winding slot is not chosen for the caller: `inductor.construction` is required.
   The two constructions are not compared on one basis (different loss-model status, different omissions). For the
-  DAB series inductor the computed losses are 7 to 11 W for a gapped ferrite of 20 to 50 cm3 and about 27 W for an
-  ungapped powder ring.
+  DAB series inductor the analytical losses are 7 to 11 W for a gapped ferrite of 20 to 50 cm3 and about 27 W for
+  an ungapped powder ring, but the 2-D field check of the gapped designs gives 22 to 31 W once the loss in the
+  winding from the gap's fringing field is included (`docs/gapped-ferrite-inductor.md`). Neither construction is
+  shown to be the better one.
 - Powder materials are not ranked against each other (one material per request): the units of the manufacturer
   loss fits are not confirmed against a manufacturer document.
 - Slots of the three-phase inverter example (250 uH, 238 A peak, 50 Hz with switching ripple) are not designable:

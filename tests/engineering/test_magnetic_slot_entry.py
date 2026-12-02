@@ -87,7 +87,7 @@ def test_stress_set_transformer_is_designed_at_the_sizing_member_and_checked_at_
 @needs_view
 def test_single_winding_slot_as_a_gapped_ferrite_inductor():
     result = api.design_magnetic_slot(stress={"kind": "component_stress", "path": STRESS, "slot": "magnetic.series-inductor"},
-                                      inductor={"construction": "gapped_ferrite", "materials": ["TDK N87"], "cores": ["E 65/32/27", "E 42/21/15"]})
+                                      inductor={"construction": "gapped_ferrite", "materials": ["TDK N87"], "cores": ["E 65/32/27", "E 42/21/15"], "field_check": False})
     assert result.status == "ok" and result.capability == "aipe.magnetics.design_gapped_ferrite_inductor"
     assert result.data["slot_entry"]["path"] == "gapped_ferrite_inductor"
     assert any(l.code == "no_fringing_winding_loss" for l in result.limitations)

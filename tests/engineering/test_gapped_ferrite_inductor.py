@@ -21,7 +21,7 @@ L, I_PK = 35e-6, 14.2857143
 
 
 def _design(**changes):
-    payload = {"stress": STRESS, "materials": ["TDK N87"], "cores": ["E 65/32/27", "E 42/21/15", "ETD 39/20/13"]}
+    payload = {"stress": STRESS, "materials": ["TDK N87"], "cores": ["E 65/32/27", "E 42/21/15", "ETD 39/20/13"], "field_check": False}
     payload.update(changes)
     return gf.design_gapped_ferrite_inductor(GappedFerriteInductorRequest(**payload))
 
@@ -99,3 +99,27 @@ def test_stress_set_keeps_one_design_for_all_operating_points():
     assert best["total_loss_weighted_W"] == pytest.approx(0.3 * points["member.rated"]["total_loss_W"] + 0.7 * points["member.half-load"]["total_loss_W"])
     assert points["member.half-load"]["flux_density_max_T"] < points["member.rated"]["flux_density_max_T"]
     assert best["flux_density_max_at_minimum_area_T"] <= best["flux_density_allowed_T"]       # checked at the highest peak current
+
+
+def test_field_check_reports_the_winding_loss_the_analytical_design_omits():
+    result = _design(cores=["E 65/32/27"], field_check=True)
+    check = result.data["field_check"]
+    # the fringing estimate holds: field inductance within 10 % of the required value
+    assert check["inductance_field_over_required"] == pytest.approx(1.0, abs=0.10)
+    assert check["fringing_factor_field"] == pytest.approx(check["fringing_factor_analytical"], rel=0.10)
+    # the omitted loss is not small: several times the analytical copper loss on this design
+    assert check["winding_loss_field_over_analytical"] > 3.0
+    assert check["winding_proximity_field_W"] > check["winding_dc_and_skin_field_W"]
+    assert any(w.code == "field_check_disagrees" for w in result.warnings)
+    assert result.values["total_loss_field"].quantity.value == pytest.approx(check["total_loss_field_W"])
+    # reported, not used: the ranking figure is still the analytical one
+    best = result.data["candidates"][0]
+    assert best["ranking_loss_W"] == pytest.approx(best["total_loss_W"])
+    assert result.verification.level == "L0"
+
+
+def test_field_check_that_cannot_run_is_reported():
+    result = _design(cores=["ETD 59/31/22"], field_check=True)          # datasheet record: outline without the letters E and F
+    assert result.status == "ok"
+    assert "not_run" in result.data["candidates"][0]["field_check"]
+    assert any(w.code == "field_check_not_run" for w in result.warnings)

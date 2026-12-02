@@ -17,7 +17,11 @@
 - Gapped ferrite inductor design for a single-winding magnetic slot (`design.inductors.gapped_ferrite`): E and ETD
   pairs of the design view, flux limit at the smallest effective area, one centre-leg gap with a fringing estimate,
   turn count by lowest loss inside a gap limit, loss-against-size list. The fringing-field winding loss is not
-  modelled, which is why the gap is limited. See `docs/gapped-ferrite-inductor.md`.
+  modelled in the design or its ranking. Each listed candidate is checked with the package's 2-D solvers
+  (`design/inductors/field_check.py`, reported in `data.field_check`, never used for ranking): on the three example
+  designs the inductance is within 8 % of the required value, but the winding loss with the gap present is 8 to 16
+  times the analytical copper loss and the total loss about three times the analytical total. The capability
+  reports level L0 and says so. See `docs/gapped-ferrite-inductor.md`.
 - Ring-core inductor design for a single-winding magnetic slot (`design.inductors.ring_core`): field and flux from the stored B-H curve, so the DC bias is part of the inductance and of the permeability
   check; winding layout for ring cores (`geometry/toroid_winding.py`); stress taken from an AIPE-Core Component
   Stress inductor slot or from a DC current with ripple. See `docs/ring-core-inductor.md`.

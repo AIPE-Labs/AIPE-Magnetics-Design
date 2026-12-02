@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aipe-magnetics-design"
-version = "0.4.1"
+version = "0.5.0"
 description = "AIPE Magnetics Design: core-loss and hysteresis models (Steinmetz, iGSE, Bertotti, Jiles-Atherton, data-driven), inductor and transformer design, winding loss, saturation, verification evidence, CLI, MCP server and agent plugins. Reads all magnetic data from aipe-magnetics-database."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -25,7 +25,7 @@ classifiers = [
 ]
 dependencies = [
   # AIPE dependencies: not on PyPI yet - install the tagged releases from GitHub first (see README) or use requirements.txt.
-  "aipe-magnetics-database>=0.3.0,<0.4",
+  "aipe-magnetics-database>=0.4.0,<0.5",
   "aipe-core[validation]>=0.2.0,<0.3",
   "numpy>=1.24",
   "scipy>=1.10",

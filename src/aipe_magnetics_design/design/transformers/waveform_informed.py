@@ -70,6 +70,13 @@ OUTER_CLEARANCE = 0.5e-3
 LAYER_INSULATION = 0.05e-3
 OUTER_WRAP = 0.1e-3
 MAX_TURN_SEARCH = 400
+#: A pair is kept for the detailed evaluation when its screening estimate is within this factor of the best estimate.
+#: The estimate leaves out AC winding loss and the thermal constraints, so it is low. On the 10 kW DAB search, the only
+#: case it has been measured on (docs/design-view.md), the detailed total loss of the 27 pairs with a feasible design lay
+#: between 1.15 and 1.64 times the estimate; the band below is that range widened slightly. A pair whose estimate is up to
+#: HIGH / LOW above the best estimate can therefore still be the best design, and is kept.
+SCREEN_ESTIMATE_BAND = (1.10, 1.70)
+SCREEN_MARGIN = SCREEN_ESTIMATE_BAND[1] / SCREEN_ESTIMATE_BAND[0]
 _trapezoid = getattr(np, "trapezoid", None) or np.trapz  # numpy >= 2 renamed trapz
 
 
@@ -390,6 +397,8 @@ class MaterialContext:
     bsat_status: str | None
     reasons: list[str] = field(default_factory=list)
     loss_notes: list[str] = field(default_factory=list)
+    #: evaluator of a second loss description of the same material (design view only); never used for the selection
+    alternative: Any = None
 
     @property
     def id(self) -> str:
@@ -413,8 +422,17 @@ class MaterialContext:
             out.append("Curie temperature")
         if d.resistivity is None:
             out.append("resistivity")
-        if not d.steinmetz_sets:
+        if not d.steinmetz_sets and not getattr(d, "published_models", ()):
             out.append("core-loss parameter sets")
+        if not hasattr(d, "properties"):   # design-view material: the view states what is stored
+            status = getattr(d, "status", {})
+            labels = {"core_loss_data": "measured or datasheet core-loss tables", "bh_curve_data": "B-H curve data",
+                      "permeability_data": "permeability vs amplitude / temperature (complex permeability)"}
+            out.extend(label for name, label in labels.items() if status.get(name) not in ("present", "partial"))
+            if status.get("coercivity") != "present" and status.get("remanence") != "present":
+                out.append("B-H loop data (coercivity / remanence)")
+            out.append("DC-bias (premagnetisation) data")   # the design view has no such quantity
+            return out
         props = d.properties()
         if not props.loss_reference_points:
             out.append("datasheet core-loss reference points")
@@ -427,7 +445,43 @@ class MaterialContext:
         return out
 
 
+def _view_material_contexts(request: WaveformInformedTransformerRequest, frequency: float, temperature: float) -> list[MaterialContext]:
+    """Materials from the Database design view: stored Bsat, permeability, density and an evaluable loss model."""
+    from aipe_magnetics_design import design_view as dv
+    queries = request.materials if request.materials else dv.view_material_ids()
+    out: list[MaterialContext] = []
+    for query in queries:
+        md = dv.view_material(query)
+        reasons: list[str] = []
+        notes: list[str] = []
+        bsat = bsat_status = None
+        try:
+            bsat, bsat_status = md.saturation_flux_density(temperature)
+        except (OutOfDomainError, DataNotFoundError) as error:
+            reasons.append(f"Bsat at {temperature - 273.15:.0f} degC: {error.message}")
+        evaluator = None
+        try:
+            evaluator = md.loss_evaluator(request.loss_model_preference)
+            _sets, _w, sel_warn = evaluator.select(frequency, temperature, policy=request.policy)
+            notes.extend(sel_warn)
+        except AIPEMagneticsError as error:
+            reasons.append(f"loss model: {error.message}")
+            evaluator = None
+        alternative = None
+        if evaluator is not None:
+            try:
+                other = md.loss_evaluator("typed" if request.loss_model_preference == "published" else "published")
+                alternative = other if type(other) is not type(evaluator) else None
+            except AIPEMagneticsError:
+                alternative = None
+        out.append(MaterialContext(data=md, evaluator=evaluator, bsat=bsat, bsat_status=bsat_status, reasons=reasons, loss_notes=notes,
+                                   alternative=alternative))
+    return out
+
+
 def material_contexts(request: WaveformInformedTransformerRequest, frequency: float, temperature: float) -> list[MaterialContext]:
+    if request.data_source == "design_view":
+        return _view_material_contexts(request, frequency, temperature)
     from aipe_magnetics_database.data.catalog import Catalog
     cat = Catalog.default()
     if request.materials:
@@ -464,7 +518,34 @@ def material_contexts(request: WaveformInformedTransformerRequest, frequency: fl
     return out
 
 
+def _view_core_candidates(request: WaveformInformedTransformerRequest, materials: list[MaterialContext]) -> list[CoreData]:
+    """Core shapes from the design view with effective parameters computed from their dimensions.
+
+    ``material_refs`` of a shape is filled with the candidate materials for which the source lists a part of that
+    shape, so that ``material_offer_policy='catalogue'`` keeps its meaning. Shapes whose parameters cannot be
+    computed are left out; :func:`view_search_summary` counts them.
+    """
+    import dataclasses
+
+    from aipe_magnetics_design import design_view as dv
+    if request.cores:
+        return [dv.derived_core(c, rule=request.tolerance_rule)[0] for c in request.cores]
+    offered = {m.id: {family: dv.shapes_offered_in(m.data.name, family) for family in request.core_families} for m in materials}
+    cores = []
+    for family in request.core_families:
+        for shape_id in dv.view_shape_ids(family):
+            try:
+                core, _ = dv.derived_core(shape_id, rule=request.tolerance_rule)
+            except AIPEMagneticsError:
+                continue
+            refs = tuple(mid for mid, by_family in offered.items() if core.name in by_family[family])
+            cores.append(dataclasses.replace(core, material_refs=refs))
+    return cores
+
+
 def core_candidates(request: WaveformInformedTransformerRequest, materials: list[MaterialContext]) -> list[CoreData]:
+    if request.data_source == "design_view":
+        return _view_core_candidates(request, materials)
     if request.cores:
         return [core_data(c) for c in request.cores]
     cores = list_core_data()
@@ -707,7 +788,10 @@ def magnetising_inductance(core: CoreData, material: MaterialContext, n1: int) -
         out["reluctance_model_H"] = n1 * n1 / reluctance
         out["effective_permeability"] = core.effective_length / (core.effective_length / mu_i + 2 * RESIDUAL_GAP_PER_LEG)
     from aipe_magnetics_database.data.catalog import Catalog
-    record = Catalog.default().get(core.id)
+    catalog = Catalog.default()
+    if core.id not in catalog:   # a design-view core: no datasheet AL value is stored
+        return out
+    record = catalog.get(core.id)
     ext = (record.extensions or {}).get("aipe.datasheet", {}) if isinstance(record.extensions, dict) else {}
     grade = material.data.grade or ""
     key = f"ungapped_{grade}"
@@ -747,7 +831,14 @@ def thermal_estimate(layout: Layout, core: CoreData, material: MaterialContext, 
     """Electrothermal estimate: E cores through the thermal network (core + winding nodes), others as a lumped surface."""
     from aipe_magnetics_design.data_access import physical_property
     cooling = _cooling(request)
-    k_core = physical_property(material.data.material_class or "ferrite_mnzn", "thermal_conductivity").value
+    if request.thermal.core_thermal_conductivity is not None:
+        k_core = request.thermal.core_thermal_conductivity.value   # caller-supplied, recorded as an assumption by the design function
+    else:
+        try:
+            k_core = physical_property(material.data.material_class or "ferrite_mnzn", "thermal_conductivity").value
+        except DataNotFoundError:
+            raise DataNotFoundError(f"no thermal conductivity is stored for material class {material.data.material_class!r}; supply "
+                                    "thermal.core_thermal_conductivity to evaluate the thermal step") from None
     if layout.fidelity == "parametric_e_core" and layout.geometry is not None:
         from aipe_magnetics_design.design.common import electrothermal, pack_conductivities
         from aipe_magnetics_design.simulation.thermal.network import solve_thermal_network
@@ -809,7 +900,8 @@ def _conductor_options(request: WaveformInformedTransformerRequest, i1: float, i
 
 def evaluate_candidate(*, request: WaveformInformedTransformerRequest, excitation: TransformerExcitation, material: MaterialContext, core: CoreData,
                        n1: int, n2: int, kind: str, cond_p: ConductorSpec, cond_s: ConductorSpec, arrangement: str, tags: dict[str, Any],
-                       core_loss_density: Any, bsat: float, b_allow: float) -> dict[str, Any]:
+                       core_loss_density: Any, bsat: float, b_allow: float, ae_minimum: float | None = None,
+                       ve_maximum: float | None = None) -> dict[str, Any]:
     f = excitation.frequency
     t_design = request.temperature.value
     ae, ve = core.effective_area, core.effective_volume
@@ -834,15 +926,38 @@ def evaluate_candidate(*, request: WaveformInformedTransformerRequest, excitatio
 
     if abs(row["turns_ratio_error"]) > request.turns_ratio_tolerance + 1e-9:
         violate("turns_ratio", f"turns ratio {n1}:{n2} deviates {row['turns_ratio_error']:+.1%} from the target")
-    if b_max >= bsat:
-        violate("saturation", f"saturation: B_max {b_max:.3f} T >= Bsat {bsat:.3f} T")
-    elif b_max > b_allow * (1 + 1e-9):
-        violate("flux_limit", f"flux limit: B_max {b_max:.3f} T > allowed {b_allow:.3f} T")
+    b_check, where = b_max, ""
+    if ae_minimum is not None and 0 < ae_minimum < ae:
+        # dimensions published as tolerance ranges: the flux limit must hold at the smallest area inside the ranges
+        b_check = b_max * ae / ae_minimum
+        where = " at the smallest effective area within the published tolerances"
+        row.update({"effective_area_m2": ae, "effective_area_minimum_m2": ae_minimum, "flux_density_max_at_minimum_area_T": b_check,
+                    "saturation_margin_at_minimum_area": 1.0 - b_check / bsat})
+    if b_check >= bsat:
+        violate("saturation", f"saturation: B_max {b_check:.3f} T >= Bsat {bsat:.3f} T{where}")
+    elif b_check > b_allow * (1 + 1e-9):
+        violate("flux_limit", f"flux limit: B_max {b_check:.3f} T > allowed {b_allow:.3f} T{where}")
     # core loss at the design temperature (actual flux waveform)
     pv, pv_notes = core_loss_density(n1, t_design)
     row["loss_density_W_per_m3"] = pv
     row["core_loss_W"] = pv * ve
     row["core_loss_notes"] = pv_notes
+    if material.alternative is not None:
+        # second loss description of the same material: reported for every candidate, never used for the selection
+        try:
+            alt = float(material.alternative.loss_density(f, b_pk, t_design, excitation.flux_shape(), policy="warn").loss_density)
+            row["core_loss_alternative_W"] = alt * ve
+            row["core_loss_alternative_relative"] = alt / pv - 1.0 if pv else None
+        except AIPEMagneticsError as error:
+            row["core_loss_alternative_note"] = f"second loss description not evaluable: {error.message}"
+    if ae_minimum is not None and 0 < ae_minimum < ae and ve_maximum is not None:
+        # loss side of the dimension tolerances: highest flux density (smallest Ae) in the largest volume
+        try:
+            worst = float(material.evaluator.loss_density(f, b_pk * ae / ae_minimum, t_design, excitation.flux_shape(), policy="warn").loss_density)
+            row["core_loss_at_unfavourable_tolerance_W"] = worst * ve_maximum
+            row["core_loss_at_unfavourable_tolerance_relative"] = worst * ve_maximum / (pv * ve) - 1.0 if pv else None
+        except AIPEMagneticsError as error:
+            row["core_loss_at_unfavourable_tolerance_note"] = error.message
     if request.loss_density_target is not None and pv > request.loss_density_target.value * (1 + 1e-9):
         violate("core_loss_density_target", f"core loss density {pv / 1e3:.0f} kW/m^3 exceeds the target {request.loss_density_target.value / 1e3:.0f} kW/m^3")
     # layout
@@ -1019,7 +1134,7 @@ def material_comparison(materials: list[MaterialContext], core: CoreData, excita
     rows = []
     for m in materials:
         b_pk = excitation.flux_linkage_peak_to_peak / (2.0 * n1 * ae) if ae else None
-        row: dict[str, Any] = {"material": m.id, "grade": m.data.grade, "manufacturer_ref": m.data.properties().manufacturer_ref,
+        row: dict[str, Any] = {"material": m.id, "grade": m.data.grade, "manufacturer_ref": m.data.properties().manufacturer_ref if hasattr(m.data, "properties") else None,
                                "evaluable_for_design": m.evaluable, "reasons_not_evaluable": list(m.reasons), "missing_data": m.missing(),
                                "bsat_T": m.bsat, "bsat_status": m.bsat_status, "flux_density_peak_T": b_pk,
                                "saturation_margin": None if (m.bsat is None or b_pk is None) else 1.0 - b_pk / m.bsat,
@@ -1100,65 +1215,174 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
     shape = excitation.flux_shape()
     candidates: list[dict[str, Any]] = []
     loss_cache: dict[tuple[str, str, int, float], tuple[float, list[str]]] = {}
-    for material in evaluable:
-        assert material.bsat is not None and material.evaluator is not None
-        b_policy, flux_assumption = flux_limit_from_policy(request.flux_limit, material.bsat)
-        result.assume(flux_assumption.id, flux_assumption.statement, flux_assumption.basis, ["turns_primary", "flux_density_peak"])
-        if material.bsat_status == "estimated":
-            result.assume("bsat_interpolated", f"Bsat at {t_design - 273.15:.0f} degC linearly interpolated between datasheet points.", "engineering_judgement")
-        for core in cores:
-            if request.material_offer_policy == "catalogue" and not request.cores and material.id not in core.material_refs:
-                continue
-            ae, ve = core.effective_area, core.effective_volume
-            if ae is None or ve is None:
-                candidates.append({"id": f"{core.name}|{material.data.grade}", "core": core.id, "core_name": core.name, "material": material.id, "feasible": False,
-                                   "evaluation": "incomplete", "violations": ["core record lacks effective area / volume"], "violation_codes": ["incomplete_evaluation"], "warnings": []})
-                continue
-            if core.mean_turn_length is None or (core.bobbin_window_area or core.window_area) is None:
-                candidates.append({"id": f"{core.name}|{material.data.grade}", "core": core.id, "core_name": core.name, "material": material.id, "feasible": False,
-                                   "evaluation": "incomplete", "violations": ["not evaluable: core record has no coil-former data (mean turn length / window area)"],
-                                   "violation_codes": ["incomplete_evaluation"], "warnings": []})
-                continue
-            evaluator = material.evaluator
-
-            def core_loss_density(n1: int, t: float, _ev=evaluator, _ae=ae, _mid=material.id) -> tuple[float, list[str]]:
-                key = (_mid, core.id, n1, round(t, 3))
-                if key not in loss_cache:
-                    b = excitation.flux_linkage_peak_to_peak / (2.0 * n1 * _ae)
-                    ev = _ev.loss_density(f, b, t, shape, policy="warn")
-                    loss_cache[key] = (float(ev.loss_density), sorted(set(ev.warnings)) + ([f"temperature interpolation between {ev.sets}"] if ev.interpolated else []))
-                return loss_cache[key]
-
-            n1_min = int(math.ceil(excitation.flux_linkage_peak_to_peak / (2.0 * ae * b_policy) - 1e-9))
-            n1_min = max(1, n1_min)
-            if request.loss_density_target is not None:
-                n = n1_min
-                while n < MAX_TURN_SEARCH and core_loss_density(n, t_design)[0] > request.loss_density_target.value * (1 + 1e-9):
-                    n += 1
-                if n > n1_min:
-                    result.assume("loss_density_target", f"Primary turns raised so that the core loss density stays below "
-                                  f"{request.loss_density_target.value / 1e3:.0f} kW/m^3 (user ceiling).", "user_input", ["turns_primary"])
-                n1_min = n
-            for n1 in range(n1_min, n1_min + request.turn_steps + 1):
-                n2 = max(1, int(round(n1 / request.turns_ratio_target)))
-                if abs((n1 / n2) / request.turns_ratio_target - 1.0) > request.turns_ratio_tolerance + 1e-9:
+    selected_pairs: set[tuple[str, str]] | None = None
+    if request.data_source == "design_view":
+        screening = screen_pairs(request, excitation, evaluable, cores, options)
+        selected_pairs = screening.pop("selected")
+        all_estimates = screening.pop("all")
+        result.data["search"] = {"data_source": "design_view", "materials_listed": len(materials), "materials_evaluable": len(evaluable),
+                                 "core_shapes_with_parameters": len(cores), "core_families": list(request.core_families), "screening": screening}
+    else:
+        result.data["search"] = {"data_source": "catalogue", "materials_listed": len(materials), "materials_evaluable": len(evaluable),
+                                 "cores_listed": len(cores)}
+    def evaluate_pairs(selected_pairs: set[tuple[str, str]] | None) -> None:
+        """Detailed evaluation of the given material / core pairs (None: every offered pair); rows are appended to ``candidates``."""
+        for material in evaluable:
+            assert material.bsat is not None and material.evaluator is not None
+            b_policy, flux_assumption = flux_limit_from_policy(request.flux_limit, material.bsat)
+            result.assume(flux_assumption.id, flux_assumption.statement, flux_assumption.basis, ["turns_primary", "flux_density_peak"])
+            if material.bsat_status == "estimated":
+                result.assume("bsat_interpolated", f"Bsat at {t_design - 273.15:.0f} degC linearly interpolated between datasheet points.", "engineering_judgement")
+            for core in cores:
+                if request.material_offer_policy == "catalogue" and not request.cores and material.id not in core.material_refs:
                     continue
-                for kind, cond_p, cond_s, tags in options:
-                    for arrangement in request.windings.arrangements:
-                        try:
-                            row = evaluate_candidate(request=request, excitation=excitation, material=material, core=core, n1=n1, n2=n2, kind=kind,
-                                                     cond_p=cond_p, cond_s=cond_s, arrangement=arrangement, tags=tags, core_loss_density=core_loss_density,
-                                                     bsat=material.bsat, b_allow=b_policy)
-                        except AIPEMagneticsError as error:
-                            row = {"id": f"{core.name}|{material.data.grade}|{n1}:{n2}|{kind}|{arrangement}", "core": core.id, "core_name": core.name,
-                                   "material": material.id, "feasible": False, "evaluation": "incomplete", "violations": [error.message],
-                                   "violation_codes": ["incomplete_evaluation"], "warnings": []}
-                        candidates.append(row)
+                if selected_pairs is not None and (material.id, core.id) not in selected_pairs:
+                    continue
+                ae, ve = core.effective_area, core.effective_volume
+                if ae is None or ve is None:
+                    candidates.append({"id": f"{core.name}|{material.data.grade}", "core": core.id, "core_name": core.name, "material": material.id, "feasible": False,
+                                       "evaluation": "incomplete", "violations": ["core record lacks effective area / volume"], "violation_codes": ["incomplete_evaluation"], "warnings": []})
+                    continue
+                if core.mean_turn_length is None or (core.bobbin_window_area or core.window_area) is None:
+                    candidates.append({"id": f"{core.name}|{material.data.grade}", "core": core.id, "core_name": core.name, "material": material.id, "feasible": False,
+                                       "evaluation": "incomplete", "violations": ["not evaluable: core record has no coil-former data (mean turn length / window area)"],
+                                       "violation_codes": ["incomplete_evaluation"], "warnings": []})
+                    continue
+                evaluator = material.evaluator
+
+                def core_loss_density(n1: int, t: float, _ev=evaluator, _ae=ae, _mid=material.id) -> tuple[float, list[str]]:
+                    key = (_mid, core.id, n1, round(t, 3))
+                    if key not in loss_cache:
+                        b = excitation.flux_linkage_peak_to_peak / (2.0 * n1 * _ae)
+                        ev = _ev.loss_density(f, b, t, shape, policy="warn")
+                        loss_cache[key] = (float(ev.loss_density), sorted(set(ev.warnings)) + ([f"temperature interpolation between {ev.sets}"] if ev.interpolated else []))
+                    return loss_cache[key]
+
+                ae_min = effective_area_minimum(request, core)
+                n1_min = int(math.ceil(excitation.flux_linkage_peak_to_peak / (2.0 * (ae_min or ae) * b_policy) - 1e-9))
+                n1_min = max(1, n1_min)
+                if request.loss_density_target is not None:
+                    n = n1_min
+                    while n < MAX_TURN_SEARCH and core_loss_density(n, t_design)[0] > request.loss_density_target.value * (1 + 1e-9):
+                        n += 1
+                    if n > n1_min:
+                        result.assume("loss_density_target", f"Primary turns raised so that the core loss density stays below "
+                                      f"{request.loss_density_target.value / 1e3:.0f} kW/m^3 (user ceiling).", "user_input", ["turns_primary"])
+                    n1_min = n
+                for n1 in range(n1_min, n1_min + request.turn_steps + 1):
+                    n2 = max(1, int(round(n1 / request.turns_ratio_target)))
+                    if abs((n1 / n2) / request.turns_ratio_target - 1.0) > request.turns_ratio_tolerance + 1e-9:
+                        continue
+                    for kind, cond_p, cond_s, tags in options:
+                        for arrangement in request.windings.arrangements:
+                            try:
+                                row = evaluate_candidate(request=request, excitation=excitation, material=material, core=core, n1=n1, n2=n2, kind=kind,
+                                                         cond_p=cond_p, cond_s=cond_s, arrangement=arrangement, tags=tags, core_loss_density=core_loss_density,
+                                                         bsat=material.bsat, b_allow=b_policy, ae_minimum=ae_min,
+                                                         ve_maximum=effective_volume_maximum(request, core))
+                            except AIPEMagneticsError as error:
+                                row = {"id": f"{core.name}|{material.data.grade}|{n1}:{n2}|{kind}|{arrangement}", "core": core.id, "core_name": core.name,
+                                       "material": material.id, "feasible": False, "evaluation": "incomplete", "violations": [error.message],
+                                       "violation_codes": ["incomplete_evaluation"], "warnings": []}
+                            candidates.append(row)
+
+    evaluate_pairs(selected_pairs)
+    if request.data_source == "design_view":
+        # the screening band is checked inside the run: when the detailed result of a kept pair lies outside it, the band is
+        # widened to the observed ratios and the pairs that the wider margin admits are evaluated too
+        screening = result.data["search"]["screening"]
+        low, high = SCREEN_ESTIMATE_BAND
+        evaluated = set(selected_pairs or ())
+        estimates = {(row["material"], row["core"]): row["estimate_W"] for row in all_estimates}
+        widened = 0
+        while True:
+            best_detail: dict[tuple[str, str], float] = {}
+            for c in candidates:
+                if c.get("feasible") and c.get("total_loss_W") is not None:
+                    key = (c["material"], c["core"])
+                    best_detail[key] = min(best_detail.get(key, math.inf), c["total_loss_W"])
+            ratios = [best_detail[key] / estimates[key] for key in best_detail if key in estimates]
+            if not ratios or (min(ratios) >= low and max(ratios) <= high):
+                break
+            low, high = min(low, min(ratios) * 0.97), max(high, max(ratios) * 1.03)
+            limit = min(estimates.values()) * high / low
+            more = sorted((key for key, value in estimates.items() if value <= limit and key not in evaluated), key=lambda key: estimates[key])
+            more = more[: max(0, request.screen_keep - len(evaluated))]
+            widened += 1
+            if not more:
+                break
+            evaluated.update(more)
+            evaluate_pairs(set(more))
+        screening.update({"band_assumed": list(SCREEN_ESTIMATE_BAND), "band_used": [low, high], "band_widened": widened > 0,
+                          "detailed_to_estimate_ratio": None if not ratios else {"min": min(ratios), "max": max(ratios), "pairs": len(ratios)},
+                          "margin": high / low, "pairs_kept": len(evaluated), "pairs_not_evaluated_in_detail": len(estimates) - len(evaluated),
+                          "pairs_within_margin": sum(1 for value in estimates.values() if value <= min(estimates.values()) * high / low),
+                          "cut_by_screen_keep": sum(1 for value in estimates.values() if value <= min(estimates.values()) * high / low) > len(evaluated)})
+        result.assume("screening", f"{screening['pairs_offered']} material / core pairs were ranked by a screening estimate ({screening['method']}); "
+                      f"the best {screening['pairs_kept']} were evaluated in detail; {screening['pairs_not_evaluated_in_detail']} pair(s) that fit "
+                      "the window were not evaluated in detail"
+                      + (" (the search was truncated by screen_keep)." if screening["cut_by_screen_keep"] else " (their estimate is outside the margin)."),
+                      "engineering_judgement", ["selected"])
+        if widened:
+            result.warn("screening_band_widened", f"The screening estimate was outside its assumed band for this case (detailed / estimate "
+                        f"{min(ratios):.2f} .. {max(ratios):.2f}); the margin was widened to {high / low:.2f} and {len(evaluated)} pairs were evaluated in detail.")
     feasible = [c for c in candidates if c["feasible"] and c.get("total_loss_W") is not None]
     feasible.sort(key=lambda c: c["total_loss_W"])
     infeasible = [c for c in candidates if not c["feasible"]]
     result.data["candidates"] = feasible[: request.max_candidates]
     result.data["candidate_counts"] = {"evaluated": len(candidates), "feasible": len(feasible), "infeasible": len(infeasible)}
+    # candidates that pass every evaluated check but whose thermal step could not be evaluated: visible, ranked, not selectable
+    unchecked = [c for c in infeasible if c.get("violation_codes") == ["thermal_not_evaluated"] and c.get("total_loss_W") is not None]
+    unchecked.sort(key=lambda c: c["total_loss_W"])
+    result.data["candidates_without_thermal_check"] = unchecked[: request.max_candidates]
+    if unchecked:
+        result.warn("thermal_not_evaluated", f"{len(unchecked)} candidate(s) pass every other check but have no thermal estimate "
+                    f"({unchecked[0]['thermal'].get('reason')}); they are listed in data.candidates_without_thermal_check and were not eligible for selection.")
+    if request.thermal.core_thermal_conductivity is not None:
+        result.assume("core_thermal_conductivity", f"Core thermal conductivity {request.thermal.core_thermal_conductivity.value:g} W/m/K supplied by the "
+                      "caller and used for every candidate material.", "user_input", ["temperature_rise"])
+    if request.data_source == "design_view":
+        klass = ("published by the source for every material (one provenance)" if request.loss_model_preference == "published"
+                 else "AIPE's typed sets where stored, otherwise the published record (mixed provenance)")
+        result.data["search"]["ranking_loss_model_class"] = {"preference": request.loss_model_preference, "description": klass}
+        leaders = feasible[:5]
+        with_alternative = [c for c in leaders if c.get("core_loss_alternative_W") is not None]
+        if with_alternative:
+            def alternative_total(c: dict[str, Any]) -> float:
+                return c["total_loss_W"] - c["core_loss_W"] + c.get("core_loss_alternative_W", c["core_loss_W"])
+            reordered = sorted(leaders, key=alternative_total)
+            spread = max(abs(c["core_loss_alternative_W"] - c["core_loss_W"]) / c["total_loss_W"] for c in with_alternative)
+            within = [c["id"] for c in leaders if c["total_loss_W"] <= leaders[0]["total_loss_W"] * (1.0 + spread)]
+            resolved = len(within) <= 1 and reordered[0]["id"] == leaders[0]["id"]
+            result.data["selection_resolution"] = {
+                "resolved_by_the_data": resolved, "leading_candidates": [c["id"] for c in leaders],
+                "total_loss_W": [c["total_loss_W"] for c in leaders], "total_loss_with_second_description_W": [alternative_total(c) for c in leaders],
+                "order_with_second_description": [c["id"] for c in reordered],
+                "ranking_changes_with_second_description": [c["id"] for c in reordered] != [c["id"] for c in leaders],
+                "loss_description_spread_relative_to_total": spread, "candidates_within_that_spread_of_the_best": within}
+            # a stated criterion, reported and not applied: how much each leading result rests on unverified assumptions
+            dependence = []
+            for c in leaders:
+                second = c.get("core_loss_alternative_relative")
+                tolerance = c.get("core_loss_at_unfavourable_tolerance_relative")
+                known = second is not None
+                dependence.append({
+                    "id": c["id"], "second_loss_description_relative": second,
+                    "core_loss_at_unfavourable_tolerance_relative": tolerance if tolerance is not None else 0.0,
+                    "dimensions": "tolerance ranges" if tolerance is not None else "nominal or datasheet",
+                    "total_loss_uncertainty_W": None if not known else c["core_loss_W"] * (abs(second) + (tolerance or 0.0)),
+                    "note": None if known else "no second loss description: the loss-model uncertainty of this candidate is unknown, not zero"})
+            comparable = [d for d in dependence if d["total_loss_uncertainty_W"] is not None]
+            result.data["selection_resolution"]["assumption_dependence"] = {
+                "criterion": "between candidates the data do not resolve, prefer the one whose total loss moves least when the second loss "
+                             "description is used and the core dimensions go to the unfavourable end of their tolerances",
+                "applied_to_the_selection": False, "candidates": dependence,
+                "least_dependent": min(comparable, key=lambda d: d["total_loss_uncertainty_W"])["id"] if comparable else None}
+            if not resolved:
+                result.warn("selection_not_resolved", f"{len(within)} of the leading candidates lie within {spread:.0%} of the best total loss, which is the "
+                            "difference between the two loss descriptions of their materials"
+                            + ("; the order changes under the second description" if reordered[0]["id"] != leaders[0]["id"] else "")
+                            + ". The data do not resolve the choice among them; the first is reported as selected.")
     reasons: dict[str, int] = {}
     for c in infeasible:
         for code in c.get("violation_codes") or ["incomplete_evaluation"]:
@@ -1192,6 +1416,53 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
     n1, n2 = best["turns"]["primary"], best["turns"]["secondary"]
     sel_material = next(m for m in evaluable if m.id == best["material"])
     sel_core = next(c for c in cores if c.id == best["core"])
+    if request.data_source == "design_view":
+        from aipe_magnetics_design import design_view as dv
+        description = sel_material.data.loss_model_description(sel_material.evaluator)
+        result.data["loss_model"] = description
+        result.warn("loss_model_status", f"Core-loss parameters of {sel_material.data.name}: {description['verification']} ({description['id']}).")
+        result.limit("loss_model_status", f"The core-loss model of the selected material is used as stored: {description['verification']}. "
+                     + (description.get("validity_note") or "Its fitted ranges are those of the typed parameter sets."))
+        other = "published" if not isinstance(sel_material.evaluator, dv.PublishedLossEvaluator) else "typed"
+        try:
+            alternative = sel_material.data.loss_evaluator(other)
+        except AIPEMagneticsError:
+            alternative = None
+        if alternative is not None and type(alternative) is not type(sel_material.evaluator):
+            # the material has two loss descriptions: the one not used is reported as a sensitivity, never dropped silently
+            try:
+                alt = alternative.loss_density(f, best["flux_density_peak_T"], t_design, shape, policy="warn")
+                alt_description = sel_material.data.loss_model_description(alternative)
+                result.data["loss_model_sensitivity"] = {
+                    "used": description["id"], "alternative": alt_description["id"], "alternative_verification": alt_description["verification"],
+                    "loss_density_used_W_per_m3": best["loss_density_W_per_m3"], "loss_density_alternative_W_per_m3": float(alt.loss_density),
+                    "core_loss_used_W": best["core_loss_W"], "core_loss_alternative_W": float(alt.loss_density) * sel_core.effective_volume,
+                    "relative_difference": float(alt.loss_density) / best["loss_density_W_per_m3"] - 1.0,
+                    "note": "same core, turns and flux; the selection was made with the model named in 'used'"}
+                result.warn("loss_model_sensitivity", f"{sel_material.data.name} has a second loss description ({alt_description['id']}, "
+                            f"{alt_description['verification']}): it gives {float(alt.loss_density) / best['loss_density_W_per_m3'] - 1.0:+.0%} core loss "
+                            "for the selected design.")
+            except AIPEMagneticsError as error:
+                result.data["loss_model_sensitivity"] = {"used": description["id"], "alternative_not_evaluable": error.message}
+        _core, derivation = dv.derived_core(sel_core.id, rule=request.tolerance_rule)
+        result.data["core_derivation"] = derivation
+        if derivation.get("effective_parameters") == "computed_from_dimensions":
+            result.assume("core_effective_parameters", f"Ae, le and Ve of {sel_core.name} are computed from its dimensions ({derivation['method']}); the "
+                          f"source publishes no effective parameters. {derivation['validation']}.", "model_assumption",
+                          ["flux_density_peak", "core_loss", "turns_primary"])
+            span = derivation.get("tolerance_span") or {}
+            if span.get("relative_to_rule"):
+                area = span["relative_to_rule"]["effective_area"]
+                volume = span["relative_to_rule"]["effective_volume"]
+                result.assume("core_dimension_tolerance", f"Dimensions {', '.join(span['letters'])} of {sel_core.name} are published as tolerance ranges "
+                              f"only; the {derivation['tolerance_rule']} is used. Between the range ends Ae moves {area['min']:+.1%} .. {area['max']:+.1%} "
+                              f"and Ve {volume['min']:+.1%} .. {volume['max']:+.1%}. The primary turns are sized and the flux limit is checked at the smallest Ae "
+                              f"of that range (B_max {best.get('flux_density_max_at_minimum_area_T', float('nan')):.3f} T there, "
+                              f"{best['flux_density_max_T']:.3f} T at the {derivation['tolerance_rule']}); losses are reported at the "
+                              f"{derivation['tolerance_rule']}.", "engineering_judgement", ["flux_density_peak", "core_loss", "turns_primary"])
+            if derivation.get("coil_former"):
+                result.assume("coil_former", f"{sel_core.name}: {derivation['coil_former']['note']} (tube {BOBBIN_TUBE * 1e3:.1f} mm, flange "
+                              f"{BOBBIN_FLANGE * 1e3:.1f} mm).", "default", ["window_fill", "copper_loss", "leakage_inductance"])
     option = next((o for o in options if o[1].describe() == best["windings"]["primary"]["conductor"] and o[2].describe() == best["windings"]["secondary"]["conductor"]), options[0])
     result.add_value("turns_primary", "Turns of the primary", Quantity(value=float(n1), unit="1"), status="calculated",
                      derived_from=["flux_linkage_peak_to_peak", "effective_area", "flux_density_allowed"])
@@ -1236,7 +1507,11 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
     ref_core = sel_core
     if request.reference_core:
         try:
-            ref_core = core_data(request.reference_core)
+            if request.data_source == "design_view":
+                from aipe_magnetics_design import design_view as dv
+                ref_core = dv.derived_core(request.reference_core, rule=request.tolerance_rule)[0]
+            else:
+                ref_core = core_data(request.reference_core)
         except AIPEMagneticsError as error:
             result.warn("reference_core", f"reference core not used: {error.message}")
     # every non-synthetic catalogue material is compared in the reference core, whatever the request restricted the design to
@@ -1279,6 +1554,111 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
         except (AIPEMagneticsError, ValueError) as error:
             result.warn("engineering_state_export", f"AIPE-Core export failed: {getattr(error, 'message', str(error))}", "error")
     return result
+
+
+def effective_area_minimum(request: WaveformInformedTransformerRequest, core: CoreData) -> float | None:
+    """Smallest ``Ae`` of a design-view core over the range ends of its tolerance-only dimensions; None when it has no such span."""
+    if request.data_source != "design_view":
+        return None
+    from aipe_magnetics_design import design_view as dv
+    try:
+        _core, derivation = dv.derived_core(core.id, rule=request.tolerance_rule)
+    except AIPEMagneticsError:
+        return None
+    span = (derivation.get("tolerance_span") or {}).get("range")
+    return None if not span else float(span["effective_area"]["min"])
+
+
+def effective_volume_maximum(request: WaveformInformedTransformerRequest, core: CoreData) -> float | None:
+    """Largest ``Ve`` of a design-view core over the range ends of its tolerance-only dimensions; None when it has no such span."""
+    if request.data_source != "design_view":
+        return None
+    from aipe_magnetics_design import design_view as dv
+    try:
+        _core, derivation = dv.derived_core(core.id, rule=request.tolerance_rule)
+    except AIPEMagneticsError:
+        return None
+    span = (derivation.get("tolerance_span") or {}).get("range")
+    return None if not span else float(span["effective_volume"]["max"])
+
+
+def screen_pairs(request: WaveformInformedTransformerRequest, excitation: TransformerExcitation, materials: list[MaterialContext],
+                 cores: list[CoreData], options: list[tuple[str, ConductorSpec, ConductorSpec, dict[str, Any]]]) -> dict[str, Any]:
+    """Screening estimate for every offered material / core pair; the best ``request.screen_keep`` go to the detailed evaluation.
+
+    The estimate uses the same first steps as the detailed evaluation and nothing else: primary turns from the flux limit
+    (raised to meet a loss-density ceiling), the loss model at those turns times the core volume, and the DC copper
+    loss of both windings at the first conductor option with the core's mean turn length. A pair whose bare copper
+    does not fit the window at those turns is dropped. AC winding loss, leakage and temperature rise are not
+    estimated here, so the ranking of pairs with similar estimates can change in the detailed evaluation.
+    """
+    from aipe_magnetics_design.engineering import formulas as F
+    from aipe_magnetics_design.engineering.saturation import flux_limit_from_policy
+    f, t_design, shape = excitation.frequency, request.temperature.value, excitation.flux_shape()
+    lam_pp = excitation.flux_linkage_peak_to_peak
+    i1, i2 = excitation.primary_current.rms(), excitation.secondary_current.rms()
+    _kind, cond_p, cond_s, _tags = options[0]
+    rho = F.copper_resistivity(t_design)
+    dropped: dict[str, int] = {}
+    ranked: list[tuple[float, str, str, dict[str, Any]]] = []
+    offered = 0
+    for material in materials:
+        assert material.bsat is not None and material.evaluator is not None
+        b_policy, _ = flux_limit_from_policy(request.flux_limit, material.bsat)
+        for core in cores:
+            if request.material_offer_policy == "catalogue" and not request.cores and material.id not in core.material_refs:
+                continue
+            offered += 1
+            window = core.bobbin_window_area or core.window_area
+            if core.effective_area is None or core.effective_volume is None or core.mean_turn_length is None or window is None:
+                dropped["no_effective_parameters_or_window"] = dropped.get("no_effective_parameters_or_window", 0) + 1
+                continue
+            ae_sizing = effective_area_minimum(request, core) or core.effective_area
+            n1 = max(1, int(math.ceil(lam_pp / (2.0 * ae_sizing * b_policy) - 1e-9)))
+            try:
+                density = float(material.evaluator.loss_density(f, lam_pp / (2.0 * n1 * core.effective_area), t_design, shape, policy="warn").loss_density)
+                if request.loss_density_target is not None:
+                    while n1 < MAX_TURN_SEARCH and density > request.loss_density_target.value * (1 + 1e-9):
+                        n1 += 1
+                        density = float(material.evaluator.loss_density(f, lam_pp / (2.0 * n1 * core.effective_area), t_design, shape,
+                                                                         policy="warn").loss_density)
+            except AIPEMagneticsError:
+                dropped["loss_model_not_evaluable"] = dropped.get("loss_model_not_evaluable", 0) + 1
+                continue
+            area_p, area_s = cond_p.copper_area(None), cond_s.copper_area(None)
+            best_row: dict[str, Any] | None = None
+            for n in range(n1, n1 + request.turn_steps + 1):          # the same turn counts the detailed evaluation explores
+                n2 = max(1, int(round(n / request.turns_ratio_target)))
+                fill = (n * area_p + n2 * area_s) / window
+                if fill > request.windings.max_window_fill:
+                    break
+                if n > n1:
+                    try:
+                        density = float(material.evaluator.loss_density(f, lam_pp / (2.0 * n * core.effective_area), t_design, shape,
+                                                                         policy="warn").loss_density)
+                    except AIPEMagneticsError:
+                        break
+                copper = rho * core.mean_turn_length * (n * i1 ** 2 / area_p + n2 * i2 ** 2 / area_s)
+                core_loss = density * core.effective_volume
+                if best_row is None or core_loss + copper < best_row["estimate_W"]:
+                    best_row = {"material": material.id, "core": core.id, "core_name": core.name, "turns_primary": n, "core_loss_W": core_loss,
+                                "dc_copper_loss_W": copper, "window_fill": fill, "estimate_W": core_loss + copper}
+            if best_row is None:
+                dropped["window_fill"] = dropped.get("window_fill", 0) + 1
+                continue
+            ranked.append((best_row["estimate_W"], material.id, core.id, best_row))
+    ranked.sort(key=lambda item: item[0])
+    # cut by margin, not by count: a pair is kept when its estimate is within the estimate's own error of the best estimate
+    limit = ranked[0][0] * SCREEN_MARGIN if ranked else 0.0
+    within = [item for item in ranked if item[0] <= limit]
+    kept = within[: request.screen_keep]
+    return {"pairs_offered": offered, "pairs_dropped": dropped, "pairs_estimated": len(ranked), "pairs_within_margin": len(within),
+            "pairs_kept": len(kept), "pairs_not_evaluated_in_detail": len(ranked) - len(kept), "margin": SCREEN_MARGIN,
+            "cut_by_screen_keep": len(within) > len(kept),
+            "kept": [row for _total, _m, _c, row in kept], "selected": {(m, c) for _t, m, c, _r in kept},
+            "all": [row for _total, _m, _c, row in ranked],
+            "method": "lowest sum of core loss and DC copper loss over the explored turn counts; bare copper must fit the window; pairs whose "
+                      f"estimate is within a factor {SCREEN_MARGIN:g} of the best estimate are kept (the estimate's measured error band), at most screen_keep"}
 
 
 def _limitations(result: EngineeringResult, excitation: TransformerExcitation) -> None:

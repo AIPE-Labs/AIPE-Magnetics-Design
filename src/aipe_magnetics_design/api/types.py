@@ -579,6 +579,15 @@ class ThermalSpec(_Spec):
     emissivity: float = Field(default=0.9, gt=0, le=1, strict=True)
     max_winding_hotspot: Quantity = Field(default_factory=lambda: Quantity(value=393.15, unit="K"))
     max_core_hotspot: Quantity = Field(default_factory=lambda: Quantity(value=383.15, unit="K"))
+    core_thermal_conductivity: Quantity | None = Field(
+        default=None, description="W/m/K of the core material, supplied by the caller for a material class whose conductivity the "
+        "Database does not store (powder, nanocrystalline, amorphous, steel); recorded as an assumption. Without it the "
+        "thermal step of such a material is reported as not evaluated")
+
+    @field_validator("core_thermal_conductivity", mode="before")
+    @classmethod
+    def _k(cls, v: Any) -> Quantity | None:
+        return _q(v, "W/m/K", "core_thermal_conductivity", positive=True, optional=True)
 
     @field_validator("ambient", "max_winding_hotspot", "max_core_hotspot", mode="before")
     @classmethod
@@ -637,6 +646,22 @@ class WaveformInformedTransformerRequest(_Spec):
     max_candidates: int = Field(default=10, ge=1, le=100, strict=True)
     reference_core: str | None = Field(default=None, description="core for the material comparison (default: the selected core)")
     policy: DomainPolicy = "warn"
+    data_source: Literal["catalogue", "design_view"] = Field(
+        default="catalogue", description="'catalogue': the Database's curated catalogue (11 materials, 6 datasheet cores). 'design_view': every "
+        "material and core shape the Database design view can serve (needs aipe-magnetics-database >= 0.4); effective core "
+        "parameters are then computed from dimensions and loss models published by a source carry that status into the result")
+    core_families: list[Literal["e", "etd"]] = Field(default_factory=lambda: ["e"], description="design_view only: core shape families searched. "
+                                                     "'e' uses the parametric E-core layout, 'etd' the generic layer stack on an assumed round former. "
+                                                     "U and ring cores have computed parameters but no winding layout yet")
+    tolerance_rule: Literal["midpoint", "minimum", "maximum"] = Field(default="midpoint", description="design_view only: value used for a core "
+                                                                      "dimension given as a tolerance range without a nominal")
+    loss_model_preference: Literal["published", "typed"] = Field(
+        default="published", description="design_view only: the loss-parameter class that ranks the candidates. 'published' uses the record "
+        "a source published for every material (one provenance for all, so materials can be compared); 'typed' uses AIPE's typed "
+        "Steinmetz sets where a material has them and the published record otherwise (mixed provenance: do not rank materials "
+        "against each other with it). The class not used is reported per candidate as a sensitivity")
+    screen_keep: int = Field(default=30, ge=1, le=200, strict=True, description="design_view only: material / core pairs kept for the detailed "
+                             "evaluation after the screening estimate (core loss at the minimum turns plus DC copper loss)")
 
     @field_validator("frequency", mode="before")
     @classmethod

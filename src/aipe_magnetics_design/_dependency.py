@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-MINIMUM_DATABASE_VERSION = (0, 3, 0)
-INSTALL_HINT = ('pip install "aipe-magnetics-database @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Database.git@v0.3.0" '
+MINIMUM_DATABASE_VERSION = (0, 4, 0)
+INSTALL_HINT = ('pip install "aipe-magnetics-database @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Database.git@v0.4.0" '
                 "(AIPE-Magnetics-Design reads all magnetic data from the AIPE-Magnetics-Database package)")
 
 

@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.5.0 — 2026-12-01
+
+Requires `aipe-magnetics-database>=0.4,<0.5` (the design view). Existing requests give the same numbers: the new
+search is opt-in with `data_source="design_view"`.
+
+### Added
+
+- **Design from the Database design view.** `design_transformer_from_waveforms(data_source="design_view")` searches
+  the materials and core shapes the design view serves (95 materials with Bsat, permeability, density and a
+  published Steinmetz record; 106 E and 10 ETD shapes) instead of the curated catalogue (11 materials, 6 cores).
+  See docs/design-view.md for what is read, computed, assumed and not validated.
+- **Published loss models** (`models.empirical.published_loss`): the OpenMagnetics MAS Steinmetz records are
+  evaluated as published. Every evaluation and every result that uses one carries
+  "published by the source; not re-fitted or verified by AIPE".
+- **Effective core parameters from dimensions** (`geometry.effective`, IEC 60205 section method) for E, ETD, U and
+  ring cores. Checked against the five datasheet cores of the Database where implemented: E 65/32/27 and E 70/33/32
+  within 1 %, ETD 59/31/22 Ae 0.0 % / le +1.7 %, U 93/76/30 Ae +2.8 %. Every other shape is unvalidated and the result
+  says so.
+- Search rules, all visible in the result: one class of loss parameters ranks every material (default: the published
+  records); a second loss description is reported per candidate as a sensitivity; `data.selection_resolution` says
+  when the leading candidates are closer than the two loss descriptions (`selection_not_resolved`) and offers, without
+  applying it, a criterion for such cases; tolerance-only dimensions use an explicit rule, the flux limit is checked at
+  the smallest Ae and the core loss at the unfavourable end is reported; the screening keeps every pair whose estimate
+  is within the estimate's error band of the best, checks that band inside the run and reports the pairs not
+  evaluated in detail.
+- `thermal.core_thermal_conductivity`: caller-supplied value for a material class whose conductivity the Database
+  does not store. Without it such a candidate is listed in `data.candidates_without_thermal_check` and cannot be
+  selected.
+- `aipe_magnetics_design.design_view`: the seam (`view_material`, `derived_core`, `view_material_ids`, ...).
+
+### Changed
+
+- `data.search` is present in every result of `design_transformer_from_waveforms` (catalogue: materials and cores
+  listed).
+
+### Not in this release
+
+- The default is still `data_source="catalogue"`.
+- Manufacturer loss equations (`magnetics`, `micrometals`, `tdg`, `poco`, `roshen`); PM, EQ, PQ, RM effective
+  parameters; winding layouts for U and ring cores.
+
 ## 0.4.1 — 2026-12-01
 
 ### Added

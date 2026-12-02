@@ -22,9 +22,9 @@ AIPE-Magnetics-Design (models, design, verification, API/CLI/MCP)  -->  AIPE-Mag
 Python 3.10 or newer. Install the Database and AIPE-Core first; they are not on PyPI yet. Then install Design:
 
 ```sh
-pip install "aipe-magnetics-database @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Database.git@v0.3.0"
+pip install "aipe-magnetics-database @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Database.git@v0.4.0"
 pip install "aipe-core[validation] @ git+https://github.com/AIPE-Labs/AIPE-Core.git@v0.2.0"
-pip install "aipe-magnetics-design[mcp] @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Design.git@v0.4.1"
+pip install "aipe-magnetics-design[mcp] @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Design.git@v0.5.0"
 # or, from a checkout: pip install -r requirements.txt
 ```
 
@@ -71,7 +71,7 @@ packages. The CLI name `aipe-magnetics` is kept as an alias. See [docs/migration
 
 ## Project Information
 
-- Version 0.4.1 (`aipe-magnetics-design`). Requires `aipe-magnetics-database>=0.3,<0.4` and `aipe-core>=0.2,<0.3`. Status: prototype.
+- Version 0.5.0 (`aipe-magnetics-design`). Requires `aipe-magnetics-database>=0.4,<0.5` and `aipe-core>=0.2,<0.3`. Status: prototype.
   Verification levels are recorded per capability ([docs/verification.md](docs/verification.md)).
 - Developer: Fulong Li, Spirit Connect / AIPE Labs.
 - Licence: MIT ([LICENSE](LICENSE)). Third-party components and data rights: [LICENSING.md](LICENSING.md).

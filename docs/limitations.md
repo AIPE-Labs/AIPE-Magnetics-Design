@@ -9,10 +9,11 @@
 * Core-loss models need a parameter set covering the operating temperature, frequency and flux
   density. `estimate_core_loss` and `evaluate_hysteresis` reject a point outside that window by default; the design
   and validation calculations continue with an `out_of_domain` warning and report `out_of_range`. Steinmetz/iGSE ignore DC bias and minor loops (flagged).
-* The design functions read the Database's curated catalogue (11 materials, all MnZn ferrites, one of them
+* By default the design functions read the Database's curated catalogue (11 materials, all MnZn ferrites, one of them
   synthetic; 6 cores), not its full canonical store of more than a thousand materials. Bsat / Curie data exist
   for N87, 3C90 and 3C94; the other materials carry MagNet-derived loss parameters only (reported as missing,
-  not guessed).
+  not guessed). `design_transformer_from_waveforms(data_source="design_view")` searches the Database design view
+  instead; what that computes, assumes and leaves unvalidated is in [design-view.md](design-view.md).
 * Jiles-Atherton ships an illustrative parameter set, not a material fit. Data-driven inference is
   demonstrated on a synthetic reference; real challenge models need the optional `magnethub` package.
 * Verification checks are L1/L2 (software, numerical and physical consistency). No L3 experimental

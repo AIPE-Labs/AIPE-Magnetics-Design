@@ -55,6 +55,9 @@ What is and is not known about them:
   the OpenMagnetics MKF reference implementation (`src/physical_models/CoreLosses.cpp`,
   `CoreLossesProprietaryModel`, read 2026-12-02). Every evaluation says so. The Database should store the equation
   and units with the record.
+- Until one published loss point per form has been compared with a manufacturer document, the status of every
+  such result reads "published by the source; not re-fitted or verified by AIPE; equation form and units not
+  confirmed against a manufacturer document". These models must not rank anything before that check.
 - No record states a frequency, flux-density or temperature range, and none has a temperature dependence.
 - Checked here: each form against the equation written out by hand, and the order of magnitude of all 337 stored
   records at 100 kHz, 0.1 T (330 to 1,700 kW/m3 in a sample of 16; none outside 1 to 50,000 kW/m3). **Not

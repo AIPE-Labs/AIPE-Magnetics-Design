@@ -51,6 +51,8 @@ MANUFACTURER_EQUATIONS = {
 MANUFACTURER_EQUATION_BASIS = ("equation form and units from the OpenMagnetics MKF reference implementation "
                                "(src/physical_models/CoreLosses.cpp, CoreLossesProprietaryModel, read 2026-12-02); "
                                "the Database record states neither")
+#: Added to the verification status of every manufacturer form until one published loss point per form has been compared.
+MANUFACTURER_UNCONFIRMED = "equation form and units not confirmed against a manufacturer document"
 MANUFACTURER_RANGE_NOTE = ("the record states no frequency, flux-density or temperature range and no temperature "
                            "dependence; the value is the same at every temperature and whether this point lies inside "
                            "the data the curve was fitted to is unknown")
@@ -253,7 +255,7 @@ class ManufacturerLossEvaluator:
         self.equation = MANUFACTURER_EQUATIONS[self.architecture] + " (f in Hz, B amplitude in T, Pv in W/m^3)"
         self.source_id = record.get("source_id")
         self.license = record.get("license")
-        self.verification = str(record.get("verification") or DEFAULT_VERIFICATION)
+        self.verification = f"{record.get('verification') or DEFAULT_VERIFICATION}; {MANUFACTURER_UNCONFIRMED}"
         coefficients = record.get("coefficients")
         if not isinstance(coefficients, Mapping):
             raise DataNotFoundError(f"{self.record_id}: no coefficients")
@@ -327,5 +329,5 @@ def evaluator_from_models(material_id: str, models: Sequence[Mapping[str, Any]])
 
 
 __all__ = ["ARCHITECTURES", "DEFAULT_VERIFICATION", "IGSE_NOTE", "MANUFACTURER_ARCHITECTURES", "MANUFACTURER_EQUATIONS",
-           "MANUFACTURER_EQUATION_BASIS", "MANUFACTURER_RANGE_NOTE", "ManufacturerLossEvaluator", "NO_RANGE_NOTE",
+           "MANUFACTURER_EQUATION_BASIS", "MANUFACTURER_RANGE_NOTE", "MANUFACTURER_UNCONFIRMED", "ManufacturerLossEvaluator", "NO_RANGE_NOTE",
            "PublishedLossEvaluator", "SteinmetzRange", "evaluator_from_models", "published_evaluator", "steinmetz_ranges"]

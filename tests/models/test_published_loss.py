@@ -134,6 +134,8 @@ def test_manufacturer_form_reproduces_the_reference_equation_for_a_sinusoid(arch
     text = " | ".join(result.warnings)
     assert "not re-fitted or verified by AIPE" in text and MANUFACTURER_EQUATION_BASIS in text
     assert "no temperature" in text
+    assert "not confirmed against a manufacturer document" in text
+    assert "not confirmed against a manufacturer document" in evaluator.describe()["verification"]
     assert evaluator.loss_density(F, B, 300.0, FluxShape.sinusoid()).loss_density == result.loss_density
 
 

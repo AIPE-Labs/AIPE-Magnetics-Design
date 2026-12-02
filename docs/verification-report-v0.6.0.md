@@ -1,6 +1,6 @@
 # AIPE Magnetics verification report
 
-Tool version: `0.5.1`
+Tool version: `0.6.0`
 
 Levels: L1 software/schema correctness, L2 numerical and physical consistency, L3 engineering application validation. Evidence is tracked per capability and operating range; there is no global validated flag.
 

@@ -85,7 +85,7 @@ that its tool set equals `api.CAPABILITIES` plus `list_capabilities`, one tool p
 ```
 AIPE-Magnetics-Design/
 ├── src/aipe_magnetics_design/ package (models, engineering, design, verification, integrations, api, mcp, cli)
-├── src/aipe_magnetics/        deprecated v0.2 import name (shim, removed in 0.6)
+├── src/aipe_magnetics/        deprecated v0.2 import name (shim, removed in 0.7)
 ├── schemas/state/             mirror of the packaged magnetic engineering state schema
 ├── skills/                    canonical SKILL.md sources shared by both plugins
 ├── plugins/claude/            Claude Code plugin + marketplace

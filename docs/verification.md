@@ -16,7 +16,7 @@ function) and per operating range, at three levels:
   method, optional operating range and reference, and returns a `CheckResult(passed, metrics, notes)`.
 * `aipe-magnetics verify --output reports/verification` runs every check and writes
   `verification-report.json` (machine-readable `EvidenceRecord`s) and `verification-report.md`.
-* The **bundled evidence file** `src/aipe_magnetics_design/verification/evidence/v0.5.1.json` is produced by
+* The **bundled evidence file** `src/aipe_magnetics_design/verification/evidence/v0.6.0.json` is produced by
   `aipe-magnetics verify --update-bundled` before a release and compared against a fresh run by
   `--check-bundled` (CI). Every API result derives its `verification` block from this file for the
   requested conditions: `verified` (passing L2/L3 evidence covers the conditions),
@@ -24,7 +24,7 @@ function) and per operating range, at three levels:
   `unverified` (no evidence), `failed` (failing evidence exists). A condition that is *not supplied* for a
   declared range dimension makes the range undecidable (`in_verified_range: null`, the statement names
   the unchecked dimension); only a supplied condition outside a declared range yields `out_of_range`.
-* The bundled file for 0.5.1 is committed (56 checks, all passing) and CI compares it with a fresh run on
+* The bundled file for 0.6.0 is committed (56 checks, all passing) and CI compares it with a fresh run on
   every push. If the file for the installed version were missing, the API would not pretend otherwise: every
   model-based result would report `L0 unverified` with a statement naming the missing file, `info` would print
   `verification evidence: MISSING`, `verify --check-bundled` would exit 1 and the Registry acceptance check

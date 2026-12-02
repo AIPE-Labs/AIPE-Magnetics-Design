@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — 2026-12-02
 
 ### Added
 
@@ -24,6 +24,8 @@
 
 ### Changed
 
+- The `aipe_magnetics` import shim stays in this release; its announced removal moves from 0.6 to 0.7 (0.6.0 adds
+  capabilities and removes nothing).
 - The design-view search no longer excludes a material that stores no density (13 more materials are listed, 108 in
   all). Density gives the core mass only; a candidate without it reports the mass as not evaluated. The 10 kW DAB
   example selects the same design with the same numbers.

@@ -872,10 +872,18 @@ class GappedFerriteInductorRequest(_Spec):
     current_density: Quantity = Field(default_factory=lambda: Quantity(value=4.0e6, unit="A/m^2"))
     window_utilisation: float = Field(default=0.8, gt=0, le=1, strict=True,
                                       description="share of the usable coil-former window the winding may take (square packing)")
-    field_check: bool = Field(default=True, description="run the 2-D field check (inductance, winding loss with the gap present) on the "
-                              "listed candidates; it is reported, never used for the ranking")
-    max_gap_over_window_height: float = Field(default=0.1, gt=0, le=0.5, strict=True, description="largest gap considered, as a fraction "
-                                              "of the window height (the fringing-field winding loss is not modelled)")
+    field_check: bool = Field(default=True, description="choose the turn count of the leading candidates, and rank them, by the 2-D field "
+                              "solution (winding loss with the gap present) instead of the analytical loss")
+    field_candidates: int = Field(default=8, ge=1, le=30, strict=True, description="cap on the candidates of the analytical pass that get "
+                                  "field solutions")
+    field_turn_evaluations: int = Field(default=6, ge=2, le=20, strict=True, description="turn counts spread over the allowed range per "
+                                        "candidate before the best is refined")
+    inductance_field_tolerance: float = Field(default=0.15, gt=0, le=0.5, strict=True, description="field pass: accepted deviation of the "
+                                              "inductance from the field energy from the required value")
+    winding_to_leg_spacing: Quantity = Field(default_factory=lambda: Quantity(value=1.6e-3, unit="m"), description="field model: distance "
+                                             "from the centre leg to the first layer (default: the generic coil former, 1.6 mm)")
+    max_gap_over_window_height: float = Field(default=0.1, gt=0, le=0.5, strict=True, description="guard: largest gap evaluated, as a "
+                                              "fraction of the window height; it bounds the scans and is not a design rule")
     thermal: ThermalSpec | None = Field(default_factory=ThermalSpec)
     max_candidates: int = Field(default=5, ge=1, le=50, strict=True)
 
@@ -888,6 +896,11 @@ class GappedFerriteInductorRequest(_Spec):
     @classmethod
     def _sd(cls, v: Any) -> Quantity | None:
         return _q(v, "m", "strand_diameter", positive=True, optional=True)
+
+    @field_validator("winding_to_leg_spacing", mode="before")
+    @classmethod
+    def _ws(cls, v: Any) -> Quantity:
+        return _q(v, "m", "winding_to_leg_spacing", positive=True)  # type: ignore[return-value]
 
     @field_validator("current_density", mode="before")
     @classmethod

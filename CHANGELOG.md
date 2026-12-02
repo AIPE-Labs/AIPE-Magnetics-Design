@@ -15,13 +15,14 @@
   every operating point and ranked by the weighted loss; the transformer is designed at the sizing point and the
   selected design is checked at the others. See `docs/magnetic-slot.md`.
 - Gapped ferrite inductor design for a single-winding magnetic slot (`design.inductors.gapped_ferrite`): E and ETD
-  pairs of the design view, flux limit at the smallest effective area, one centre-leg gap with a fringing estimate,
-  turn count by lowest loss inside a gap limit, loss-against-size list. The fringing-field winding loss is not
-  modelled in the design or its ranking. Each listed candidate is checked with the package's 2-D solvers
-  (`design/inductors/field_check.py`, reported in `data.field_check`, never used for ranking): on the three example
-  designs the inductance is within 8 % of the required value, but the winding loss with the gap present is 8 to 16
-  times the analytical copper loss and the total loss about three times the analytical total. The capability
-  reports level L0 and says so. See `docs/gapped-ferrite-inductor.md`.
+  pairs of the design view, flux limit at the smallest effective area, one centre-leg gap with a fringing estimate.
+  An analytical pass forms a pool; for a bounded number of pairs the turn count is then chosen, and the candidates
+  ranked, by the total loss of the package's 2-D field solution of the same geometry, which contains the loss the
+  gap's fringing field induces in the winding (`design/inductors/field_check.py`). The analytical loss alone was
+  about a third of the field total on the example designs and chose too many turns. A turn count is accepted only
+  if the field inductance confirms the gap within 15 %. Winding-to-leg spacing is a parameter; the result also gives
+  the figures for a strand chosen against the highest significant harmonic. Verification level L0. See
+  `docs/gapped-ferrite-inductor.md`.
 - Ring-core inductor design for a single-winding magnetic slot (`design.inductors.ring_core`): field and flux from the stored B-H curve, so the DC bias is part of the inductance and of the permeability
   check; winding layout for ring cores (`geometry/toroid_winding.py`); stress taken from an AIPE-Core Component
   Stress inductor slot or from a DC current with ripple. See `docs/ring-core-inductor.md`.

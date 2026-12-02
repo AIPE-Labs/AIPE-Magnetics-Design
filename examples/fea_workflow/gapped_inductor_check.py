@@ -1,14 +1,16 @@
-"""Field check of the three example gapped ferrite inductor designs of docs/gapped-ferrite-inductor.md.
+"""Field solution of the analytically chosen gapped ferrite inductor designs (docs/gapped-ferrite-inductor.md).
 
-Runs the analytical design for one core in one material and prints its 2-D field check
-(``aipe_magnetics_design.design.inductors.field_check``): inductance from the field energy against the required
-value, winding loss with the gap present against the analytical copper loss, core loss from the local flux.
+The design itself now takes its turn count from the field solution. This script reproduces the comparison that
+led to that: it runs the design with ``field_check=False`` (turns by the analytical loss, on the gap guard) for one
+core in one material and prints the 2-D field solution of that design: inductance from the field energy against
+the required value, winding loss with the gap present against the analytical copper loss, core loss from the
+local flux.
 
     python examples/fea_workflow/gapped_inductor_check.py                      # ETD 44/22/15, ETD 59/31/22, E 65/32/27
     python examples/fea_workflow/gapped_inductor_check.py "E 65/32/27"
 
-``check(name, max_gap_over_window_height=..., refinement=...)`` gives the gap-limit and mesh sensitivities quoted
-in the document. The limits of the check are listed in the module it calls.
+``check(name, max_gap_over_window_height=..., refinement=...)`` gives the gap and mesh sensitivities quoted in the
+document. The limits of the field solution are listed in the module it calls.
 """
 
 from __future__ import annotations

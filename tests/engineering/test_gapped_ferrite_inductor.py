@@ -50,7 +50,8 @@ def test_dab_series_inductor():
     assert best["total_loss_W"] == pytest.approx(best["core_loss_W"] + best["copper_loss_W"])
     codes = {l.code for l in result.limitations}
     assert {"no_fringing_winding_loss", "no_proximity_effect", "gap_estimate", "loss_model_status"} <= codes
-    assert any(a.id == "gap_limit" for a in result.assumptions)
+    assert any(a.id == "gap_guard" for a in result.assumptions)
+    assert any(w.code == "analytical_turn_choice" for w in result.warnings)
     assert any(w.code == "selection_ignores_size" for w in result.warnings)
     # the loss / size list is ordered by volume and strictly falling in loss
     front = result.data["loss_against_size"]
@@ -74,7 +75,7 @@ def test_turn_count_is_the_loss_minimum_inside_the_limits():
     assert losses[1] == pytest.approx(best["total_loss_W"], rel=1e-9)
     at_limit = best["turns"] == best["turns_at_gap_limit"]
     assert losses[1] <= losses[0] and (at_limit or losses[1] <= losses[2])
-    assert at_limit == any(w.code == "turns_set_by_gap_limit" for w in result.warnings)
+    assert at_limit == any(w.code == "turns_set_by_gap_guard" for w in result.warnings)
 
 
 def test_a_tighter_gap_limit_gives_fewer_turns_and_more_core_loss():
@@ -101,25 +102,60 @@ def test_stress_set_keeps_one_design_for_all_operating_points():
     assert best["flux_density_max_at_minimum_area_T"] <= best["flux_density_allowed_T"]       # checked at the highest peak current
 
 
-def test_field_check_reports_the_winding_loss_the_analytical_design_omits():
-    result = _design(cores=["E 65/32/27"], field_check=True)
+def _shape(name):
+    return next(i for i in dv.view_shape_ids("e") if dv.derived_core(i)[0].name == name)
+
+
+def test_field_solution_chooses_the_turns_and_ranks():
+    analytical = _design(cores=[_shape("E 65/32/27")], materials=["Ferroxcube 3C94"])
+    result = _design(cores=[_shape("E 65/32/27")], materials=["Ferroxcube 3C94"], field_check=True)
+    assert result.status == "ok"
+    best, old = result.data["candidates"][0], analytical.data["candidates"][0]
     check = result.data["field_check"]
-    # the fringing estimate holds: field inductance within 10 % of the required value
-    assert check["inductance_field_over_required"] == pytest.approx(1.0, abs=0.10)
-    assert check["fringing_factor_field"] == pytest.approx(check["fringing_factor_analytical"], rel=0.10)
-    # the omitted loss is not small: several times the analytical copper loss on this design
-    assert check["winding_loss_field_over_analytical"] > 3.0
-    assert check["winding_proximity_field_W"] > check["winding_dc_and_skin_field_W"]
-    assert any(w.code == "field_check_disagrees" for w in result.warnings)
+    # the analytical choice sits on the gap guard; the field loss has its minimum at fewer turns and a smaller gap
+    assert old["turns"] == old["turns_at_gap_limit"]
+    assert best["turns"] < old["turns"] and best["turns_by_analytical_loss"] == old["turns"] and not best["turns_on_gap_guard"]
+    scan = {row["turns"]: row for row in best["field_turn_scan"]}
+    assert scan[best["turns"]]["total_loss_field_W"] == min(row["total_loss_field_W"] for row in scan.values() if row["accepted"])
+    assert {best["turns"] - 1, best["turns"] + 1} <= set(scan)              # both neighbours were solved
+    assert scan[old["turns"]]["total_loss_field_W"] > 1.1 * best["total_loss_field_W"]
+    # the field figures decide; the analytical ones stay next to them
+    assert best["ranking_loss_W"] == pytest.approx(best["total_loss_field_W"])
     assert result.values["total_loss_field"].quantity.value == pytest.approx(check["total_loss_field_W"])
-    # reported, not used: the ranking figure is still the analytical one
-    best = result.data["candidates"][0]
-    assert best["ranking_loss_W"] == pytest.approx(best["total_loss_W"])
+    assert result.values["total_loss"].quantity.value == pytest.approx(best["total_loss_W"])
+    assert check["winding_loss_field_W"] > 2.0 * check["copper_loss_analytical_W"]
+    # the gap from the fringing estimate is confirmed by the field inductance
+    assert check["inductance_field_over_required"] == pytest.approx(1.0, abs=0.15)
+    # cost and cap are stated
+    field_pass = result.data["field_pass"]
+    assert field_pass["candidates_from_the_analytical_pass"] == 1 and field_pass["field_solutions"] >= len(scan)
+    assert {a.id for a in result.assumptions} >= {"turn_choice", "gap_guard", "inductance_confirmed_by_field", "winding_position"}
+    assert {l.code for l in result.limitations} >= {"field_solution_limits", "unverified", "no_fringing_winding_loss"}
     assert result.verification.level == "L0"
+    # strand chosen against the highest significant harmonic: less winding loss in the same design
+    strand = check["strand_choice"]
+    assert strand["harmonic"] > 1 and strand["winding_loss_field_W"] < check["winding_loss_field_W"]
+    assert any(w.code == "strand_thicker_than_skin_depth" for w in result.warnings)
 
 
-def test_field_check_that_cannot_run_is_reported():
+def test_winding_further_from_the_gap_loses_less():
+    near = _design(cores=[_shape("E 65/32/27")], materials=["Ferroxcube 3C94"], field_check=True)
+    far = _design(cores=[_shape("E 65/32/27")], materials=["Ferroxcube 3C94"], field_check=True,
+                  winding_to_leg_spacing={"value": 5.0e-3, "unit": "m"})
+    assert far.data["field_check"]["winding_to_leg_spacing_m"] == pytest.approx(5.0e-3)
+    assert far.data["candidates"][0]["total_loss_field_W"] < 0.8 * near.data["candidates"][0]["total_loss_field_W"]
+
+
+def test_a_design_the_field_solution_rejects_is_not_listed():
+    # analytically 76 degC; with the winding loss of the field solution it exceeds the temperature limit
+    shape = next(i for i in dv.view_shape_ids("etd") if dv.derived_core(i)[0].name == "ETD 44/22/15")
+    assert _design(cores=[shape], materials=["Ferroxcube 3C94"]).status == "ok"
+    result = _design(cores=[shape], materials=["Ferroxcube 3C94"], field_check=True)
+    assert result.status == "rejected" and "with the field loss exceeds" in result.errors[0].message
+
+
+def test_record_without_the_dimension_letters_keeps_its_analytical_figures_and_says_so():
     result = _design(cores=["ETD 59/31/22"], field_check=True)          # datasheet record: outline without the letters E and F
     assert result.status == "ok"
-    assert "not_run" in result.data["candidates"][0]["field_check"]
-    assert any(w.code == "field_check_not_run" for w in result.warnings)
+    assert result.data["field_pass"]["without_field_solution"][0]["reason"].startswith("the dimensions A to F")
+    assert any(w.code == "field_pass_not_run" for w in result.warnings)

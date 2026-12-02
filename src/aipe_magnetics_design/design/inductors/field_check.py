@@ -32,10 +32,14 @@ ROUND_LEG_NOTE = "round centre leg modelled as a rectangle of the same width and
 
 
 def field_check(*, design: dict[str, Any], dimensions: dict[str, float], family: str, stress: Any, conductor: Any, material: Any,
-                evaluator: Any, temperature: float, effective_area: float, effective_length: float, refinement: float = 1.0) -> dict[str, Any]:
-    """Field values of ``design`` (a candidate row of the gapped ferrite design); ``dimensions`` are the letters A..F (m)."""
+                evaluator: Any, temperature: float, effective_area: float, effective_length: float, refinement: float = 1.0,
+                leg_spacing: float | None = None) -> dict[str, Any]:
+    """Field values of ``design`` (a candidate row of the gapped ferrite design); ``dimensions`` are the letters A..F (m).
+
+    ``leg_spacing``: distance from the centre leg to the first layer (m); ``None`` = the generic coil former (1.6 mm).
+    """
     from aipe_magnetics_design.engineering.loss_evaluator import FluxShape
-    from aipe_magnetics_design.geometry.ecore import ECoreDimensions, ECoreMagnetic, GapSpec, WindingLayout, WindingSection
+    from aipe_magnetics_design.geometry.ecore import BobbinSpec, ECoreDimensions, ECoreMagnetic, GapSpec, WindingLayout, WindingSection
     from aipe_magnetics_design.simulation.electromagnetic.analysis import CoreModel, EMSettings, analyse_inductor, default_mesh_settings
     from aipe_magnetics_design.simulation.mesh import MeshSettings
 
@@ -43,7 +47,13 @@ def field_check(*, design: dict[str, Any], dimensions: dict[str, float], family:
     round_leg = family == "etd"
     dims = ECoreDimensions(length_a=d["A"], height_b_half=d["B"], depth_c=math.pi * d["F"] / 4.0 if round_leg else d["C"],
                            window_height_half=d["D"], window_width_total=d["E"], centre_leg_width=d["F"], source=design["core"])
-    model = ECoreMagnetic(core=dims, core_material=material.id, gap=GapSpec(centre_grind=design["air_gap_m"]),
+    bobbin = BobbinSpec()
+    if leg_spacing is not None:
+        if leg_spacing < bobbin.tube_thickness:
+            bobbin = BobbinSpec(leg_clearance=0.0, tube_thickness=leg_spacing)
+        else:
+            bobbin = BobbinSpec(leg_clearance=leg_spacing - bobbin.tube_thickness)
+    model = ECoreMagnetic(core=dims, core_material=material.id, gap=GapSpec(centre_grind=design["air_gap_m"]), bobbin=bobbin,
                           layout=WindingLayout(sections=[WindingSection(winding="L", turns=design["turns"], conductor=conductor)]))
     geometry = model.build()
     core_model = CoreModel(material_id=material.id, mu_r=material.initial_permeability, bsat=design["saturation_flux_density_T"],
@@ -59,7 +69,7 @@ def field_check(*, design: dict[str, Any], dimensions: dict[str, float], family:
     winding = w["selected_W"]
     out = {
         "method": "2-D magnetostatic and per-harmonic field solution of the same geometry (aipe_magnetics_design.simulation)",
-        "layout_feasible": geometry.feasible, "mesh_elements": int(report.diagnostics["mesh"]["elements"]), "mesh_refinement": refinement,
+        "layout_feasible": geometry.feasible, "winding_to_leg_spacing_m": bobbin.leg_clearance + bobbin.tube_thickness, "mesh_elements": int(report.diagnostics["mesh"]["elements"]), "mesh_refinement": refinement,
         "inductance_required_H": design["inductance_H"], "inductance_field_H": q["inductance"],
         "inductance_field_over_required": q["inductance"] / design["inductance_H"],
         "fringing_factor_analytical": design["fringing_factor"], "fringing_factor_field": q["fringing_factor_fea"],

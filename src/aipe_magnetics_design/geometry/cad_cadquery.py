@@ -91,11 +91,4 @@ def export_cadquery(geometry: Any, directory: str | Path, name: str, formats: It
     return files
 
 
-def step_volumes(path: str | Path) -> list[float]:
-    """Volumes (mm^3) of the solids in a STEP file, read back with OpenCascade (verification helper)."""
-    import cadquery as cq
-    shape = cq.importers.importStep(str(path))
-    return [s.Volume() for s in shape.solids().vals()]
-
-
-__all__ = ["build_solid", "export_cadquery", "step_volumes"]
+__all__ = ["build_solid", "export_cadquery"]

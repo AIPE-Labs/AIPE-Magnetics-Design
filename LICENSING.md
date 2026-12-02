@@ -14,10 +14,10 @@ its source, and results carry those sources in their envelope.
 
 | Component | Licence | How it is used |
 | --- | --- | --- |
-| AIPE-Core schemas, release v0.1.0 (pinned copy in `src/aipe_magnetics_design/integrations/aipe_core/schemas/`) and the contract checks of Core's `scripts/validate.py` re-implemented in `integrations/aipe_core/state.py` | MIT | offline compatibility validation; NOTICE file and the `state.py` header carry the copyright, release commit and attribution |
-| AIPE-Registry manifest schema, release v0.1.0 (pinned copy in `src/aipe_magnetics_design/integrations/aipe_registry/schema/`) | MIT | offline manifest validation; NOTICE file carries the copyright and commit |
+| AIPE-Core (`aipe-core` package) | MIT | required dependency: validation of exported Engineering States; installed, not copied. `tools/release_notes.py` is taken from AIPE-Core's `scripts/release_notes.py` |
+| AIPE-Registry | MIT | its validator runs on `aipe.yaml` in CI from a checkout; nothing from it is stored here |
 | numpy, scipy, h5py | BSD-3-Clause | runtime |
-| pydantic, jsonschema, referencing, PyYAML, mcp | MIT | runtime / optional |
+| pydantic, jsonschema, mcp | MIT | runtime / optional |
 | torch (optional) | BSD-3-Clause | optional data-driven backend (`[torch]`) |
 | matplotlib (optional) | Matplotlib licence (PSF-based, BSD-compatible) | optional plots (`[viz]`) |
 | cadquery (optional) | Apache-2.0 | optional CAD export (`[cad]`); imported only when the user installs it |

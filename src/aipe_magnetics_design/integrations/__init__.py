@@ -1,13 +1,10 @@
-"""AIPE ecosystem compatibility adapters.
+"""AIPE ecosystem adapters.
 
-* :mod:`aipe_magnetics_design.integrations.aipe_core` - Core Engineering State 0.1.0: vendored schemas,
-  offline contract validation and the executable summary <-> state round trip.
-* :mod:`aipe_magnetics_design.integrations.aipe_registry` - Registry capability manifest (``aipe.yaml``):
-  vendored schema, Registry loader rules, diagnostics and the ``aipe.magnetics`` extension model.
+* :mod:`aipe_magnetics_design.integrations.aipe_core` - Core Engineering State: validation through the installed
+  ``aipe-core`` package and the executable summary <-> state round trip.
 
-Logical schema compatibility (these adapters) is separate from runtime installation: neither
-AIPE-Core nor AIPE-Registry needs to be installed or running; the pinned copies are MIT-licensed
-snapshots used for offline compatibility testing only (see the NOTICE.md files).
+The capability manifest ``aipe.yaml`` is validated by AIPE-Registry's own validator in CI; this package holds no
+copy of a Core or Registry schema.
 """
 
-__all__ = ["aipe_core", "aipe_registry"]
+__all__ = ["aipe_core"]

@@ -3,7 +3,7 @@
 Since 0.3 the former single repository is split in two. **AIPE-Magnetics-Database** (`aipe_magnetics_database`) owns the
 data standard, records, catalogues, importers, source adapters and read-only queries. **AIPE-Magnetics-Design**
 (`aipe_magnetics_design`, this repository) owns models, engineering calculations, design, geometry, simulation,
-optimisation, verification, workflows and the design API / CLI / MCP server. Design depends on the Database;
+optimisation, verification and the design API / CLI / MCP server. Design depends on the Database;
 the Database never imports Design. Design reads data only through `aipe_magnetics_design.data_access`, and
 `common` / `data` in the diagram below are now the Database's modules. Within Design the layering is unchanged:
 one Python package with thin interaction layers around it. The rule that shapes everything: **mathematics never depends on an AI host**.
@@ -35,7 +35,7 @@ that API.
         │ schema · migrate · units ·    │   ┌─────────────────────────┐
         │ hdf5 waveforms · catalog ·    │   │ integrations/           │
         │ importers · source adapters   │   │ aipe_core (round trip)  │
-        └───────────────────────────────┘   │ aipe_registry (manifest)│
+        └───────────────────────────────┘   │ (validation: aipe-core) │
                                             └─────────────────────────┘
 ```
 
@@ -85,7 +85,7 @@ that its tool set equals `api.CAPABILITIES` plus `list_capabilities`, one tool p
 ```
 AIPE-Magnetics-Design/
 ├── src/aipe_magnetics_design/ package (models, engineering, design, verification, integrations, api, mcp, cli)
-├── src/aipe_magnetics/        deprecated v0.2 import name (shim, removed in 0.5)
+├── src/aipe_magnetics/        deprecated v0.2 import name (shim, removed in 0.6)
 ├── schemas/state/             mirror of the packaged magnetic engineering state schema
 ├── skills/                    canonical SKILL.md sources shared by both plugins
 ├── plugins/claude/            Claude Code plugin + marketplace

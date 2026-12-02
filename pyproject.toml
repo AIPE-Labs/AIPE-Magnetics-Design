@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aipe-magnetics-design"
-version = "0.3.0"
+version = "0.4.0"
 description = "AIPE Magnetics Design: core-loss and hysteresis models (Steinmetz, iGSE, Bertotti, Jiles-Atherton, data-driven), inductor and transformer design, winding loss, saturation, verification evidence, CLI, MCP server and agent plugins. Reads all magnetic data from aipe-magnetics-database."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -24,14 +24,13 @@ classifiers = [
   "Operating System :: OS Independent",
 ]
 dependencies = [
-  # Database dependency: not on PyPI yet - install the tagged release from GitHub first (see README) or use requirements.txt.
+  # AIPE dependencies: not on PyPI yet - install the tagged releases from GitHub first (see README) or use requirements.txt.
   "aipe-magnetics-database>=0.3.0,<0.4",
+  "aipe-core[validation]>=0.2.0,<0.3",
   "numpy>=1.24",
   "scipy>=1.10",
   "pydantic>=2.5",
   "jsonschema[format]>=4.23,<5",
-  "referencing>=0.30",
-  "PyYAML>=6.0",
 ]
 
 [project.optional-dependencies]
@@ -45,6 +44,7 @@ dev = [
   "h5py>=3.8",
   "mcp>=2.0,<3",
   "pytest>=8",
+  "PyYAML>=6.0",
   "pytest-cov>=5",
   "anyio>=4",
   "build>=1.0",
@@ -78,10 +78,7 @@ where = ["src"]
   "schemas/**/*.md",
   "models/datadriven/reference/**/*",
   "verification/evidence/**/*.json",
-  "integrations/aipe_core/schemas/**/*.json",
-  "integrations/aipe_core/schemas/**/*.md",
-  "integrations/aipe_registry/schema/**/*.json",
-  "integrations/aipe_registry/schema/**/*.md",
+  "integrations/aipe_core/*.json",
 ]
 
 [tool.pytest.ini_options]

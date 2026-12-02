@@ -72,9 +72,11 @@ from aipe_magnetics_database.common.errors import DataIntegrityError, InvalidInp
 from aipe_magnetics_database.common.quantity import Quantity
 from aipe_magnetics_design.integrations.aipe_core.state import (
     CORE_SCHEMA_VERSION,
-    REQUIRED_FORMATS,
     validate_engineering_state,
 )
+
+#: Formats the adapter relies on; a jsonschema installation without them would accept invalid timestamps and URIs.
+REQUIRED_FORMATS = frozenset({"date-time", "uri", "uri-reference"})
 
 #: Core ``common.schema.json#/$defs/id``.
 CORE_ID_PATTERN = r"^[a-z][a-z0-9]*(?:[.:-][a-z0-9]+(?:-[a-z0-9]+)*)+$"

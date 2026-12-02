@@ -6,9 +6,9 @@ AIPE-Magnetics-Database package (``aipe_magnetics_database``) through :mod:`aipe
 * ``aipe_magnetics_design.models``        - model contract and families (Steinmetz, iGSE, Bertotti, Jiles-Atherton, ODE, data-driven)
 * ``aipe_magnetics_design.engineering``   - practical estimation calculations (core loss, winding loss, saturation, reports)
 * ``aipe_magnetics_design.design``        - inductor and transformer design (incl. waveform-informed DAB transformer design)
-* ``aipe_magnetics_design.geometry`` / ``simulation`` / ``optimisation`` / ``visualisation`` / ``workflows``
+* ``aipe_magnetics_design.geometry`` / ``simulation`` / ``optimisation`` / ``visualisation``
 * ``aipe_magnetics_design.verification``  - verification levels and evidence registry
-* ``aipe_magnetics_design.integrations``  - AIPE-Core / AIPE-Registry compatibility adapters
+* ``aipe_magnetics_design.integrations``  - AIPE-Core Engineering State adapter (validation by the aipe-core package)
 * ``aipe_magnetics_design.api`` / ``cli`` / ``mcp`` - typed Python API, command line and local stdio MCP server
 
 All mathematics lives in ``models`` / ``engineering`` / ``design`` and is callable without any language model.
@@ -16,7 +16,7 @@ All mathematics lives in ``models`` / ``engineering`` / ``design`` and is callab
 
 from __future__ import annotations
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 TOOL_ID = "aipe.magnetics"
 TOOL_NAME = "AIPE Magnetics Design"
 SCHEMA_VERSION = "0.2.0"

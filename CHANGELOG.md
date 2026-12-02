@@ -53,6 +53,12 @@ search is opt-in with `data_source="design_view"`.
   (same candidates, losses equal to six digits). See docs/waveform-informed-design.md.
 - `tools/bump_version.py` sets the version everywhere it is written.
 
+### Changed
+
+- CI: the macOS job no longer decides the result of the workflow (GitHub's macOS runners queue for a long time and a
+  job cancelled for lack of a runner must not block a release); one Python version runs on macOS. Linux and Windows
+  stay required. Approved by the repository owner.
+
 ### Not covered yet
 
 - Inductor slots (one winding) are refused with that reason. A stated DC bias current is reported but not added

@@ -745,8 +745,8 @@ class MeasurementRequestSpec(_Spec):
 class InductorStressSpec(_Spec):
     """Stress of a single-winding magnetic slot: an AIPE-Core Component Stress inductor slot, or a DC current with a triangular ripple."""
 
-    kind: Literal["component_stress", "ripple"]
-    path: str | None = Field(default=None, description="component_stress: file path")
+    kind: Literal["component_stress", "component_stress_set", "ripple"]
+    path: str | None = Field(default=None, description="component_stress / component_stress_set: file path (a set is read from a file only)")
     document: dict[str, Any] | None = Field(default=None, description="component_stress: in-memory document instead of a file")
     slot: str | None = Field(default=None, description="component_stress: id of the magnetic slot (default: the only single-winding slot)")
     inductance: Quantity | None = Field(default=None, description="ripple: required inductance over the current swing")
@@ -780,6 +780,9 @@ class InductorStressSpec(_Spec):
         if self.kind == "component_stress":
             if (self.path is None) == (self.document is None):
                 raise ValueError("kind 'component_stress' needs exactly one of path or document")
+        elif self.kind == "component_stress_set":
+            if self.path is None or self.document is not None:
+                raise ValueError("kind 'component_stress_set' needs path (members are read relative to the file)")
         elif None in (self.inductance, self.frequency, self.current_dc, self.ripple_peak_to_peak):
             raise ValueError("kind 'ripple' needs inductance, frequency, current_dc and ripple_peak_to_peak")
         return self
@@ -823,3 +826,31 @@ class RingCoreInductorRequest(_Spec):
     @classmethod
     def _c(cls, v: Any) -> Quantity:
         return _q(v, "m", "core_coating", nonnegative=True)  # type: ignore[return-value]
+
+
+class MagneticSlotStressSpec(_Spec):
+    """An AIPE-Core Component Stress document, or a Component Stress Set, and the magnetic slot to design."""
+
+    kind: Literal["component_stress", "component_stress_set"]
+    path: str | None = Field(default=None, description="file path (a set is read from a file only; its members are read relative to it)")
+    document: dict[str, Any] | None = Field(default=None, description="component_stress: in-memory document instead of a file")
+    slot: str | None = Field(default=None, description="id of the magnetic slot (default: the only magnetic slot of the document)")
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "MagneticSlotStressSpec":
+        if self.kind == "component_stress_set":
+            if self.path is None or self.document is not None:
+                raise ValueError("kind 'component_stress_set' needs path")
+        elif (self.path is None) == (self.document is None):
+            raise ValueError("kind 'component_stress' needs exactly one of path or document")
+        return self
+
+
+class MagneticSlotDesignRequest(_Spec):
+    """Design the magnetic component of one slot of a Component Stress record; the slot decides the construction."""
+
+    stress: MagneticSlotStressSpec
+    transformer: dict[str, Any] | None = Field(default=None, description="two-winding slot: options of WaveformInformedTransformerRequest "
+                                               "other than frequency, waveforms and turns_ratio_target (taken from the stress record)")
+    inductor: dict[str, Any] | None = Field(default=None, description="single-winding slot: options of RingCoreInductorRequest other than "
+                                            "stress; 'material' is required")

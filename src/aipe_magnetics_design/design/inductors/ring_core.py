@@ -90,6 +90,35 @@ def stress_from_component_stress(*, path: str | None = None, document: dict[str,
             raise InvalidInputError("the Component Stress document does not conform to AIPE-Core: " + "; ".join(problems[:5]))
         doc = aipe_core.ComponentStress.from_dict(document)
         origin = {"document": "in-memory"}
+    return slot_stress(doc, slot, origin)
+
+
+@dataclass
+class OperatingPoint:
+    """One member of a stress set (or the only stress): ``weight`` is its share in the weighted mean, None when not stated."""
+
+    id: str
+    role: str
+    weight: float | None
+    stress: InductorStress
+
+
+def operating_points_from_stress_set(path: str, slot: str | None = None) -> tuple[list[OperatingPoint], dict[str, Any]]:
+    """Members of an AIPE-Core Component Stress Set, each reduced to the stress of the same single-winding slot."""
+    import aipe_core
+    from aipe_magnetics_database.common.jsonio import sha256_file
+    stress_set = aipe_core.load_stress_set(path)
+    points = [OperatingPoint(id=m.id, role=m.role, weight=None if m.weight is None else float(m.weight),
+                             stress=slot_stress(m.stress, slot, {"member": m.id, "document": (m.document or {}).get("uri")}))
+              for m in stress_set.members]
+    if not points:
+        raise DataNotFoundError(f"stress set {stress_set.id} has no members")
+    return points, {"kind": "component_stress_set", "set_id": stress_set.id, "weight_basis": stress_set.weight_basis, "path": str(path),
+                    "sha256": sha256_file(path), "members": [{"id": p.id, "role": p.role, "weight": p.weight} for p in points]}
+
+
+def slot_stress(doc: Any, slot: str | None, origin: dict[str, Any]) -> InductorStress:
+    """Stress of a single-winding slot of a loaded ``aipe_core.ComponentStress``."""
     slots = list(doc.magnetic_slots)
     listing = ", ".join(f"{s.id} ({s.kind})" for s in slots) or "none"
     if slot is not None:
@@ -225,17 +254,49 @@ def evaluate(*, stress: InductorStress, curve: BHCurve, evaluator: Any, core: An
     return row
 
 
+def _required_turns(stress: InductorStress, curve: BHCurve, ae: float, le: float) -> int | None:
+    """Smallest turn count whose inductance over the current swing reaches the requirement, inside the stored curve."""
+    _, samples = _sampled(stress.current)
+    i_peak, swing_i = float(np.max(np.abs(samples))), float(samples.max() - samples.min())
+    for n in range(1, MAX_TURNS + 1):
+        h_peak = n * i_peak / le
+        if h_peak > curve.field_max:
+            return None
+        b = _flux(curve, n * samples / le)
+        l_swing = (n * ae * float(b.max() - b.min()) / swing_i if swing_i > 0
+                   else MU_0 * curve.differential_permeability(h_peak) * n ** 2 * ae / le)
+        if l_swing >= stress.inductance_required:
+            return n
+    return None
+
+
+def _point_summary(stress: InductorStress) -> dict[str, Any]:
+    _, samples = _sampled(stress.current)
+    return {"frequency_Hz": stress.frequency, "inductance_required_H": stress.inductance_required, "current_rms_A": stress.current.rms(),
+            "current_mean_A": stress.current.mean(), "current_peak_A": float(np.max(np.abs(samples))),
+            "current_peak_to_peak_A": float(samples.max() - samples.min())}
+
+
 def design_ring_core_inductor(request: Any) -> EngineeringResult:
-    """Design per :class:`aipe_magnetics_design.api.types.RingCoreInductorRequest`."""
+    """Design per :class:`aipe_magnetics_design.api.types.RingCoreInductorRequest`.
+
+    With a stress set the turn count is the largest any member needs, every member is evaluated on that design, a
+    candidate is feasible only if it is feasible at every member, and candidates are ranked by the weighted mean of
+    the total loss (by the highest member loss when the set states no weights).
+    """
     inputs = request.model_dump(mode="json", exclude_none=True)
     temperature = request.temperature.value
     try:
         src = request.stress
-        if src.kind == "component_stress":
-            stress = stress_from_component_stress(path=src.path, document=src.document, slot=src.slot)
+        if src.kind == "component_stress_set":
+            points, source = operating_points_from_stress_set(src.path, src.slot)
         else:
-            stress = stress_from_ripple(inductance=src.inductance.value, frequency=src.frequency.value, current_dc=src.current_dc.value,
-                                        ripple_peak_to_peak=src.ripple_peak_to_peak.value, duty=src.duty)
+            if src.kind == "component_stress":
+                stress = stress_from_component_stress(path=src.path, document=src.document, slot=src.slot)
+            else:
+                stress = stress_from_ripple(inductance=src.inductance.value, frequency=src.frequency.value, current_dc=src.current_dc.value,
+                                            ripple_peak_to_peak=src.ripple_peak_to_peak.value, duty=src.duty)
+            points, source = [OperatingPoint(id="point", role="single", weight=None, stress=stress)], stress.source
         material = dv.view_material(request.material)
         curve = material.bh_curve()
         evaluator = material.loss_evaluator("published")
@@ -244,12 +305,16 @@ def design_ring_core_inductor(request: Any) -> EngineeringResult:
         return EngineeringResult.rejected(CAP_RING_INDUCTOR, error, inputs=inputs)
 
     result = EngineeringResult(capability=CAP_RING_INDUCTOR, inputs=inputs)
-    for source in material.sources:
-        result.cite(source)
-    for id_, text, basis in stress.assumptions:
-        result.assume(id_, text, basis, ["turns", "total_loss"])
+    for item in material.sources:
+        result.cite(item)
+    for point in points:
+        for id_, text, basis in point.stress.assumptions:
+            result.assume(id_ if len(points) == 1 else f"{point.id}.{id_}", text, basis, ["turns", "total_loss"])
+    weights = [p.weight for p in points]
+    weighted = len(points) > 1 and all(w is not None for w in weights) and sum(weights) > 0
     mu_low = curve.low_field_permeability()
-    conductor = size_conductor(stress.current.rms(), request.current_density.value, request.conductor, None if request.strand_diameter is None
+    rms_max = max(p.stress.current.rms() for p in points)
+    conductor = size_conductor(rms_max, request.current_density.value, request.conductor, None if request.strand_diameter is None
                                else request.strand_diameter.value)
     cooling = None
     if request.thermal is not None:
@@ -263,8 +328,6 @@ def design_ring_core_inductor(request: Any) -> EngineeringResult:
 
     candidates: list[dict[str, Any]] = []
     not_evaluated: list[dict[str, str]] = []
-    _, samples = _sampled(stress.current)
-    i_peak, swing_i = float(np.max(np.abs(samples))), float(samples.max() - samples.min())
     for core_id in core_ids:
         try:
             core, derivation = dv.derived_core(core_id)
@@ -275,49 +338,64 @@ def design_ring_core_inductor(request: Any) -> EngineeringResult:
             not_evaluated.append({"core": core_id, "reason": str(error)})
             continue
         ae, le = core.effective_area, core.effective_length
-        chosen = None
-        for n in range(1, MAX_TURNS + 1):
-            h_peak = n * i_peak / le
-            if h_peak > curve.field_max:
-                break
-            b = _flux(curve, n * samples / le)
-            l_swing = (n * ae * float(b.max() - b.min()) / swing_i if swing_i > 0
-                       else MU_0 * curve.differential_permeability(h_peak) * n ** 2 * ae / le)
-            if l_swing >= stress.inductance_required:
-                chosen = n
-                break
-        if chosen is None:
+        needed = [_required_turns(p.stress, curve, ae, le) for p in points]
+        if any(n is None for n in needed):
             not_evaluated.append({"core": core.id, "core_name": core.name,
                                   "reason": "the required inductance is not reached before the peak field leaves the stored B-H curve "
                                             f"(or within {MAX_TURNS} turns)"})
             continue
-        row = evaluate(stress=stress, curve=curve, evaluator=evaluator, core=core, dimensions=dims, turns=chosen, conductor=conductor,
-                       temperature=temperature, cooling=cooling, mu_low=mu_low, hole_fraction=request.minimum_hole_fraction,
-                       coating=request.core_coating.value)
+        turns = max(needed)
+        rows = [evaluate(stress=p.stress, curve=curve, evaluator=evaluator, core=core, dimensions=dims, turns=turns, conductor=conductor,
+                         temperature=temperature, cooling=cooling, mu_low=mu_low, hole_fraction=request.minimum_hole_fraction,
+                         coating=request.core_coating.value) for p in points]
+        for point, row in zip(points, rows):
+            if not row["reasons"]:
+                if row["permeability_retained_at_peak"] < retained_min:
+                    row["reasons"].append(f"differential permeability at the peak current is {row['permeability_retained_at_peak']:.2f} of the "
+                                          f"low-field value (limit {retained_min:g})")
+                if t_limit is not None and row.get("surface_temperature_K", 0.0) > t_limit:
+                    row["reasons"].append(f"estimated surface temperature {row['surface_temperature_K'] - 273.15:.0f} degC exceeds "
+                                          f"{t_limit - 273.15:.0f} degC")
+        complete = [r for r in rows if "total_loss_W" in r]
+        governing = max(complete, key=lambda r: r["total_loss_W"]) if complete else rows[0]
+        row = dict(governing)
+        prefix = (lambda p: "" if len(points) == 1 else f"{p.id}: ")
+        row["reasons"] = [prefix(p) + reason for p, r in zip(points, rows) for reason in r["reasons"]]
         row["core_derivation"] = {k: derivation.get(k) for k in ("effective_parameters", "method", "dimension_basis", "validation")}
         row["effective_area_m2"], row["effective_length_m"], row["effective_volume_m3"] = ae, le, core.effective_volume
-        if not row["reasons"]:
-            if row["permeability_retained_at_peak"] < retained_min:
-                row["reasons"].append(f"differential permeability at the peak current is {row['permeability_retained_at_peak']:.2f} of the "
-                                      f"low-field value (limit {retained_min:g})")
-            if t_limit is not None and row.get("surface_temperature_K", 0.0) > t_limit:
-                row["reasons"].append(f"estimated surface temperature {row['surface_temperature_K'] - 273.15:.0f} degC exceeds "
-                                      f"{t_limit - 273.15:.0f} degC")
         row["feasible"] = not row["reasons"]
+        if len(points) > 1:
+            row["governing_operating_point"] = points[rows.index(governing)].id
+            row["turns_needed_per_operating_point"] = {p.id: n for p, n in zip(points, needed)}
+            row["operating_points"] = [{"id": p.id, "role": p.role, "weight": p.weight,
+                                        **{k: r.get(k) for k in ("inductance_over_current_swing_H", "inductance_over_required",
+                                                                 "inductance_small_signal_at_peak_current_H", "flux_density_max_T",
+                                                                 "flux_density_ac_amplitude_T", "permeability_retained_at_peak", "core_loss_W",
+                                                                 "copper_loss_W", "total_loss_W", "surface_temperature_K", "reasons")}}
+                                       for p, r in zip(points, rows)]
+            if len(complete) == len(rows):
+                row["total_loss_highest_W"] = governing["total_loss_W"]
+                if weighted:
+                    row["total_loss_weighted_W"] = sum(w * r["total_loss_W"] for w, r in zip(weights, rows)) / sum(weights)
+        row["ranking_loss_W"] = row.get("total_loss_weighted_W", row.get("total_loss_W"))
         candidates.append(row)
 
-    feasible = sorted((c for c in candidates if c["feasible"]), key=lambda c: c["total_loss_W"])
+    feasible = sorted((c for c in candidates if c["feasible"]), key=lambda c: c["ranking_loss_W"])
     rejected = [c for c in candidates if not c["feasible"]]
+    ranking = ("total loss" if len(points) == 1 else "weighted mean of the total loss over the operating points" if weighted
+               else "highest total loss over the operating points (the set states no weights)") + ", within the one requested material"
+    governing_point = max(points, key=lambda p: p.stress.current.rms())
     result.data.update({
-        "stress": {**stress.source, "frequency_Hz": stress.frequency, "inductance_required_H": stress.inductance_required,
-                   "current_rms_A": stress.current.rms(), "current_mean_A": stress.current.mean(), "current_peak_A": i_peak,
-                   "current_peak_to_peak_A": swing_i},
+        "stress": {**source, **_point_summary(governing_point.stress)} if len(points) == 1 else
+                  {**source, "slot": points[0].stress.source.get("slot"),
+                   "operating_points": [{"id": p.id, "role": p.role, "weight": p.weight, **_point_summary(p.stress)} for p in points]},
         "material": {"id": material.id, "name": material.name, "class": material.material_class},
         "bh_curve": curve.describe(material.initial_permeability), "loss_model": material.loss_model_description(evaluator),
         "conductor": {"description": conductor.describe(), "copper_area_m2": conductor.copper_area(),
-                      "outer_diameter_m": conductor.envelope_diameter(), "current_density_A_per_m2": request.current_density.value},
+                      "outer_diameter_m": conductor.envelope_diameter(), "current_density_A_per_m2": request.current_density.value,
+                      "sized_at_current_rms_A": rms_max},
         "search": {"cores_offered": len(core_ids), "evaluated": len(candidates), "feasible": len(feasible),
-                   "not_evaluated": len(not_evaluated), "ranking": "total loss, within the one requested material"},
+                   "not_evaluated": len(not_evaluated), "operating_points": len(points), "ranking": ranking},
         "candidates": feasible[:request.max_candidates],
         "rejected_candidates": [{k: c.get(k) for k in ("core", "core_name", "turns", "reasons")} for c in rejected][:50],
         "not_evaluated": not_evaluated[:50]})
@@ -330,8 +408,11 @@ def design_ring_core_inductor(request: Any) -> EngineeringResult:
     result.assume("bh_curve", f"Flux density and inductance follow the stored B-H curve {curve.record_id} "
                   f"({'%.0f degC' % (curve.temperature - 273.15) if curve.temperature else 'temperature not stated'}), linearly interpolated, "
                   f"used at {temperature - 273.15:.0f} degC without correction.", "model_assumption", ["turns", "inductance"])
-    result.assume("conductor_sizing", f"Conductor sized for {request.current_density.value / 1e6:g} A/mm2 at the RMS current: "
-                  f"{conductor.describe()}.", "user_input", ["copper_loss"])
+    result.assume("conductor_sizing", f"Conductor sized for {request.current_density.value / 1e6:g} A/mm2 at the "
+                  f"{'highest ' if len(points) > 1 else ''}RMS current ({rms_max:.3g} A): {conductor.describe()}.", "user_input", ["copper_loss"])
+    if len(points) > 1:
+        result.assume("stress_set", f"The design is sized for the largest turn count any of the {len(points)} operating points needs and is "
+                      f"evaluated at each of them; ranking: {ranking}.", "model_assumption", ["turns", "total_loss"])
     result.limit("permeability_tolerance", "The manufacturing tolerance of the permeability (typically several percent for powder cores) is not "
                  "stored; the inductance is a nominal value.")
     result.limit("no_proximity_effect", "Winding loss uses the skin effect of one isolated conductor per harmonic; proximity effect between turns "
@@ -351,8 +432,10 @@ def design_ring_core_inductor(request: Any) -> EngineeringResult:
                                          details={"evaluated": len(candidates), "not_evaluated": len(not_evaluated)}))
         return result
     best = feasible[0]
+    required = max(p.stress.inductance_required for p in points)
     result.data["selected"] = {"core": best["core"], "core_name": best["core_name"], "turns": best["turns"]}
     result.data["core_derivation"] = best["core_derivation"]
+    at = "" if len(points) == 1 else f" (operating point {best['governing_operating_point']}, the one with the highest loss)"
     result.add_value("turns", "Turns", Quantity(value=float(best["turns"]), unit="1"), status="calculated")
     for key, label, unit in (("inductance_over_current_swing_H", "Inductance over the current swing", "H"),
                              ("inductance_low_field_H", "Inductance at low field", "H"),
@@ -361,10 +444,12 @@ def design_ring_core_inductor(request: Any) -> EngineeringResult:
                              ("flux_density_ac_amplitude_T", "AC flux density amplitude", "T"),
                              ("permeability_retained_at_peak", "Differential permeability at the peak current / low-field value", "1"),
                              ("core_loss_W", "Core loss", "W"), ("copper_loss_W", "Copper loss (skin effect only)", "W"),
-                             ("total_loss_W", "Total estimated loss", "W"), ("surface_temperature_K", "Estimated surface temperature", "K")):
+                             ("total_loss_W", "Total estimated loss", "W"), ("surface_temperature_K", "Estimated surface temperature", "K"),
+                             ("total_loss_weighted_W", "Total estimated loss, weighted mean over the operating points", "W")):
         if best.get(key) is not None:
             name = key.rsplit("_", 1)[0] if key.endswith(("_H", "_T", "_W", "_K")) else key
-            result.add_value(name, label, Quantity(value=float(best[key]), unit=unit), status="estimated")
+            result.add_value(name, label + ("" if key in ("inductance_low_field_H", "total_loss_weighted_W") else at),
+                             Quantity(value=float(best[key]), unit=unit), status="estimated")
     if abs(best["flux_density_offset_T"]) > 1e-3 * max(best["flux_density_ac_amplitude_T"], 1e-12):
         result.warn("dc_bias", f"The flux has a DC offset of {best['flux_density_offset_T']:.3f} T. It is included in the field, the inductance "
                     "and the permeability check; the core-loss fit does not depend on it.")
@@ -375,12 +460,12 @@ def design_ring_core_inductor(request: Any) -> EngineeringResult:
             result.warn("minor_loops", note)
     if best["inductance_over_required"] > 1.10:
         result.warn("inductance_above_required", f"With an integer turn count the inductance over the current swing is "
-                    f"{best['inductance_over_required']:.2f} times the required value.")
-    if best["inductance_low_field_H"] > 1.2 * stress.inductance_required:
-        result.warn("inductance_varies_with_current", f"The inductance at low current is {best['inductance_low_field_H'] / stress.inductance_required:.2f} "
+                    f"{best['inductance_over_required']:.2f} times the required value{at}.")
+    if best["inductance_low_field_H"] > 1.2 * required:
+        result.warn("inductance_varies_with_current", f"The inductance at low current is {best['inductance_low_field_H'] / required:.2f} "
                     "times the required value; the circuit sees a current-dependent inductance.")
     return result
 
 
-__all__ = ["CAP_RING_INDUCTOR", "InductorStress", "design_ring_core_inductor", "evaluate", "round_wire_skin_factor", "size_conductor",
+__all__ = ["CAP_RING_INDUCTOR", "InductorStress", "OperatingPoint", "operating_points_from_stress_set", "slot_stress", "design_ring_core_inductor", "evaluate", "round_wire_skin_factor", "size_conductor",
            "stress_from_component_stress", "stress_from_ripple"]

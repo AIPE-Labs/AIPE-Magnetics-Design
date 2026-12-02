@@ -9,8 +9,12 @@
   by AIPE". The equation forms and units come from the OpenMagnetics MKF reference implementation because the
   Database records carry the coefficients only; no value has been compared with a manufacturer datasheet. The
   transformer search is unchanged. See `docs/design-view.md`.
-- Ring-core inductor design for a single-winding magnetic slot (`design.inductors.ring_core`, not yet in the public
-  API): field and flux from the stored B-H curve, so the DC bias is part of the inductance and of the permeability
+- `design_magnetic_slot` (Python API and MCP tool): one entry that designs the magnetic component of one slot of an
+  AIPE-Core Component Stress record or stress set. A two-winding slot runs the waveform-informed transformer
+  design, a single-winding slot the new ring-core inductor design. With a stress set the inductor is sized for
+  every operating point and ranked by the weighted loss; the transformer is designed at the sizing point and the
+  selected design is checked at the others. See `docs/magnetic-slot.md`.
+- Ring-core inductor design for a single-winding magnetic slot (`design.inductors.ring_core`): field and flux from the stored B-H curve, so the DC bias is part of the inductance and of the permeability
   check; winding layout for ring cores (`geometry/toroid_winding.py`); stress taken from an AIPE-Core Component
   Stress inductor slot or from a DC current with ripple. See `docs/ring-core-inductor.md`.
 

@@ -1,14 +1,15 @@
 # Ring-core inductor from a magnetic slot (powder cores)
 
-`aipe_magnetics_design.design.inductors.ring_core.design_ring_core_inductor(RingCoreInductorRequest)` designs an
-inductor without a discrete gap on a ring core, for one single-winding magnetic slot. It is not yet part of the
-public API, the CLI or the MCP server, and no release contains it; it becomes public with the common "design a
-magnetic slot" entry.
+A single-winding magnetic slot is designed as an inductor without a discrete gap on a ring core. It is reached
+through `api.design_magnetic_slot` (see `docs/magnetic-slot.md`); the function itself is
+`aipe_magnetics_design.design.inductors.ring_core.design_ring_core_inductor(RingCoreInductorRequest)`, which also
+accepts a DC current with a triangular ripple instead of a stress record.
 
 ## Input
 
 - The stress of the slot: an AIPE-Core Component Stress inductor slot (winding current over one period and the
-  inductance of the slot, used as given), or a DC current with a triangular ripple.
+  inductance of the slot, used as given), a Component Stress Set (several operating points), or a DC current with
+  a triangular ripple.
 - One material of the Database design view that stores a B-H curve and a published loss model (140 powder
   materials store both).
 - Ring-core shapes of the design view (1,292), or a list.

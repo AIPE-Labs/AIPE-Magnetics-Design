@@ -11,9 +11,13 @@
   transformer search is unchanged. See `docs/design-view.md`.
 - `design_magnetic_slot` (Python API and MCP tool): one entry that designs the magnetic component of one slot of an
   AIPE-Core Component Stress record or stress set. A two-winding slot runs the waveform-informed transformer
-  design, a single-winding slot the new ring-core inductor design. With a stress set the inductor is sized for
+  design, a single-winding slot the inductor design the request names (`gapped_ferrite` or `ring_core_powder`). With a stress set the inductor is sized for
   every operating point and ranked by the weighted loss; the transformer is designed at the sizing point and the
   selected design is checked at the others. See `docs/magnetic-slot.md`.
+- Gapped ferrite inductor design for a single-winding magnetic slot (`design.inductors.gapped_ferrite`): E and ETD
+  pairs of the design view, flux limit at the smallest effective area, one centre-leg gap with a fringing estimate,
+  turn count by lowest loss inside a gap limit, loss-against-size list. The fringing-field winding loss is not
+  modelled, which is why the gap is limited. See `docs/gapped-ferrite-inductor.md`.
 - Ring-core inductor design for a single-winding magnetic slot (`design.inductors.ring_core`): field and flux from the stored B-H curve, so the DC bias is part of the inductance and of the permeability
   check; winding layout for ring cores (`geometry/toroid_winding.py`); stress taken from an AIPE-Core Component
   Stress inductor slot or from a DC current with ripple. See `docs/ring-core-inductor.md`.

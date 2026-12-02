@@ -225,10 +225,12 @@ def build_server(config: ServerConfig | None = None):
                               "'path': ..., 'slot': id} (several operating points). Frequency, currents, flux linkage, turns ratio and slot "
                               "inductance are taken from the record as given. A two-winding slot is designed by the waveform-informed "
                               "transformer design (options in 'transformer': any field of design_transformer_from_waveforms except frequency, "
-                              "waveforms, turns_ratio_target). A single-winding slot is designed as a ring-core inductor without a discrete gap "
-                              "(powder core) in ONE material: 'inductor': {'material': name, 'cores'?: [...], 'conductor'?: 'round'|'litz', "
-                              "'current_density'?, 'permeability_retained_min'?, 'thermal'?}; materials are not ranked against each other and a "
-                              "gapped ferrite inductor is not offered yet. The result is the result of the design that ran, with data.slot_entry "
+                              "waveforms, turns_ratio_target). A single-winding slot needs 'inductor': {'construction': 'gapped_ferrite', "
+                              "'materials': [ferrites], 'cores'?, 'flux_limit'?, 'max_gap_over_window_height'?, 'thermal'?} (E / ETD pair with "
+                              "one centre-leg gap; data.loss_against_size lists loss against core volume; the fringing-field winding loss is NOT "
+                              "modelled) or {'construction': 'ring_core_powder', 'material': name, 'cores'?, 'conductor'?: 'round'|'litz', "
+                              "'permeability_retained_min'?, 'thermal'?} (ring core without a discrete gap, ONE powder material; materials are "
+                              "not ranked against each other). The result is the result of the design that ran, with data.slot_entry "
                               "(path taken; for a set, the sizing member and the selected design at every member). The tool only READS the named "
                               f"file(s). Quantities are {QUANTITY_DOC}."))
     def design_magnetic_slot(stress: dict[str, Any], transformer: dict[str, Any] | None = None, inductor: dict[str, Any] | None = None,

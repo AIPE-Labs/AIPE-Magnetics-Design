@@ -10,7 +10,7 @@ from aipe_magnetics_design import api, design_view as dv
 STRESS = str(aipe_core.example_path("dab-10kw/component-stress"))
 STRESS_SET = str(aipe_core.example_path("dab-10kw/component-stress-set"))
 needs_view = pytest.mark.skipif(not dv.available(), reason="the Database design view (aipe-magnetics-database >= 0.4) is not installed")
-INDUCTOR = {"material": "Magnetics Kool Mµ 26", "conductor": "litz", "cores": ["T 58/26/24", "T 50/25/19"]}
+INDUCTOR = {"construction": "ring_core_powder", "material": "Magnetics Kool Mµ 26", "conductor": "litz", "cores": ["T 58/26/24", "T 50/25/19"]}
 
 
 def test_two_winding_slot_gives_the_waveform_informed_transformer_design():
@@ -42,11 +42,13 @@ def test_quantities_of_the_stress_record_cannot_be_overridden():
 @needs_view
 def test_single_winding_slot_gives_the_ring_core_inductor_and_needs_a_material():
     missing = api.design_magnetic_slot(stress={"kind": "component_stress", "path": STRESS, "slot": "magnetic.series-inductor"})
-    assert missing.status == "rejected" and "inductor.material" in missing.errors[0].message
+    assert missing.status == "rejected" and "inductor.construction" in missing.errors[0].message
+    no_material = api.design_magnetic_slot(stress={"kind": "component_stress", "path": STRESS, "slot": "magnetic.series-inductor"},
+                                           inductor={"construction": "ring_core_powder"})
+    assert no_material.status == "rejected" and "inductor.material" in no_material.errors[0].message
     result = api.design_magnetic_slot(stress={"kind": "component_stress", "path": STRESS, "slot": "magnetic.series-inductor"}, inductor=INDUCTOR)
     assert result.status == "ok" and result.capability == "aipe.magnetics.design_ring_core_inductor"
     assert result.data["slot_entry"]["path"] == "ring_core_inductor"
-    assert "gapped ferrite" in result.data["slot_entry"]["not_offered"]
     assert result.verification.level == "L0"                             # no evidence record: nothing is claimed
     assert result.values["inductance_over_current_swing"].quantity.value >= 35e-6
 
@@ -80,3 +82,12 @@ def test_stress_set_transformer_is_designed_at_the_sizing_member_and_checked_at_
     assert points["member.half-load"]["copper_loss_W"] < points["member.rated"]["copper_loss_W"]
     assert entry["total_loss_weighted_W"] == pytest.approx(0.3 * points["member.rated"]["total_loss_W"] + 0.7 * points["member.half-load"]["total_loss_W"])
     assert any(l.code == "stress_set_check_only" for l in result.limitations)
+
+
+@needs_view
+def test_single_winding_slot_as_a_gapped_ferrite_inductor():
+    result = api.design_magnetic_slot(stress={"kind": "component_stress", "path": STRESS, "slot": "magnetic.series-inductor"},
+                                      inductor={"construction": "gapped_ferrite", "materials": ["TDK N87"], "cores": ["E 65/32/27", "E 42/21/15"]})
+    assert result.status == "ok" and result.capability == "aipe.magnetics.design_gapped_ferrite_inductor"
+    assert result.data["slot_entry"]["path"] == "gapped_ferrite_inductor"
+    assert any(l.code == "no_fringing_winding_loss" for l in result.limitations)

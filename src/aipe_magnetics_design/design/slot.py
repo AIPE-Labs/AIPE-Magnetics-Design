@@ -4,7 +4,8 @@ Input is an AIPE-Core Component Stress document, or a Component Stress Set (the 
 points), and the id of one magnetic slot. The slot decides the construction:
 
 - two windings  -> waveform-informed transformer design (:mod:`...design.transformers.waveform_informed`);
-- one winding   -> ring-core inductor without a discrete gap (:mod:`...design.inductors.ring_core`).
+- one winding   -> an inductor of the construction the request names: a gapped ferrite E / ETD pair
+  (:mod:`...design.inductors.gapped_ferrite`) or a ring core without a discrete gap (:mod:`...design.inductors.ring_core`).
 
 Nothing is recomputed from converter parameters: frequency, turns ratio, currents, flux linkage and the slot
 inductance are those of the stress record. The result is the result of the design that ran (its capability id and
@@ -133,23 +134,38 @@ def _transformer(request: Any, members: list, slot_id: str, source: dict[str, An
     return result
 
 
+CONSTRUCTIONS = ("ring_core_powder", "gapped_ferrite")
+
+
 def _inductor(request: Any, members: list, slot_id: str, source: dict[str, Any]) -> EngineeringResult:
-    from aipe_magnetics_design.api.types import RingCoreInductorRequest
-    from aipe_magnetics_design.design.inductors import ring_core as rc
+    from aipe_magnetics_design.api.types import GappedFerriteInductorRequest, RingCoreInductorRequest
 
     options = dict(request.inductor or {})
     fixed = [k for k in INDUCTOR_FROM_STRESS if k in options]
     if fixed:
         raise InvalidInputError(f"inductor options {fixed} are taken from the stress record and cannot be given")
-    if "material" not in options:
-        raise InvalidInputError("a single-winding slot is designed as a ring-core inductor in one material: give inductor.material "
-                                "(materials are not ranked against each other; see the limitations of the ring-core design)")
+    construction = options.pop("construction", None)
+    if construction not in CONSTRUCTIONS:
+        raise InvalidInputError("a single-winding slot needs inductor.construction: 'gapped_ferrite' (E or ETD core pair with an air gap; "
+                                "give inductor.materials) or 'ring_core_powder' (ring core without a discrete gap; give inductor.material). "
+                                "The construction is not chosen for you: the two are not compared on one basis")
     spec = request.stress
     stress = {"kind": spec.kind, "slot": slot_id, **({"path": spec.path} if spec.path is not None else {"document": spec.document})}
-    result = rc.design_ring_core_inductor(RingCoreInductorRequest(stress=stress, **options))
-    result.data["slot_entry"] = {"capability": CAP_SLOT, "slot": slot_id, "path": "ring_core_inductor", "source": source,
-                                 "construction": "ring core without a discrete gap (powder core)",
-                                 "not_offered": "a gapped ferrite inductor is not designed from a slot yet"}
+    entry = {"capability": CAP_SLOT, "slot": slot_id, "source": source}
+    if construction == "ring_core_powder":
+        from aipe_magnetics_design.design.inductors import ring_core as rc
+        if "material" not in options:
+            raise InvalidInputError("ring_core_powder is designed in one material: give inductor.material (powder materials are not ranked "
+                                    "against each other; see the limitations of the ring-core design)")
+        result = rc.design_ring_core_inductor(RingCoreInductorRequest(stress=stress, **options))
+        entry.update({"path": "ring_core_inductor", "construction": "ring core without a discrete gap (powder core)"})
+    else:
+        from aipe_magnetics_design.design.inductors import gapped_ferrite as gf
+        if "materials" not in options:
+            raise InvalidInputError("gapped_ferrite needs inductor.materials (one or more ferrites of the design view)")
+        result = gf.design_gapped_ferrite_inductor(GappedFerriteInductorRequest(stress=stress, **options))
+        entry.update({"path": "gapped_ferrite_inductor", "construction": "E or ETD core pair with one air gap in the centre leg"})
+    result.data["slot_entry"] = entry
     return result
 
 
@@ -174,4 +190,4 @@ def design_magnetic_slot(request: Any, *, created_at: str | None = None, export_
         return EngineeringResult.rejected(CAP_SLOT, InvalidInputError(str(error)), inputs=inputs)
 
 
-__all__ = ["CAP_SLOT", "INDUCTOR_FROM_STRESS", "TRANSFORMER_FROM_STRESS", "design_magnetic_slot"]
+__all__ = ["CAP_SLOT", "CONSTRUCTIONS", "INDUCTOR_FROM_STRESS", "TRANSFORMER_FROM_STRESS", "design_magnetic_slot"]

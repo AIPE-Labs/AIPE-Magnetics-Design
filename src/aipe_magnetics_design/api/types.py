@@ -854,3 +854,40 @@ class MagneticSlotDesignRequest(_Spec):
                                                "other than frequency, waveforms and turns_ratio_target (taken from the stress record)")
     inductor: dict[str, Any] | None = Field(default=None, description="single-winding slot: options of RingCoreInductorRequest other than "
                                             "stress; 'material' is required")
+
+
+class GappedFerriteInductorRequest(_Spec):
+    """Gapped ferrite inductor on an E or ETD core pair for one single-winding magnetic slot; data from the Database design view."""
+
+    stress: InductorStressSpec
+    materials: list[str] = Field(min_length=1, description="ferrite materials of the design view (Bsat, initial permeability, loss model)")
+    cores: list[str] | None = Field(default=None, description="core shape ids or names; None = every shape of core_families")
+    core_families: list[Literal["e", "etd"]] = Field(default_factory=lambda: ["e", "etd"])
+    tolerance_rule: Literal["midpoint", "minimum", "maximum"] = "midpoint"
+    loss_model_preference: Literal["published", "typed"] = "published"
+    temperature: Quantity = Field(default_factory=lambda: Quantity(value=373.15, unit="K"))
+    flux_limit: FluxLimitSpec = Field(default_factory=FluxLimitSpec)
+    conductor: Literal["round", "litz"] = "litz"
+    strand_diameter: Quantity | None = Field(default=None, description="litz: strand copper diameter (default 0.1 mm)")
+    current_density: Quantity = Field(default_factory=lambda: Quantity(value=4.0e6, unit="A/m^2"))
+    window_utilisation: float = Field(default=0.8, gt=0, le=1, strict=True,
+                                      description="share of the usable coil-former window the winding may take (square packing)")
+    max_gap_over_window_height: float = Field(default=0.1, gt=0, le=0.5, strict=True, description="largest gap considered, as a fraction "
+                                              "of the window height (the fringing-field winding loss is not modelled)")
+    thermal: ThermalSpec | None = Field(default_factory=ThermalSpec)
+    max_candidates: int = Field(default=5, ge=1, le=50, strict=True)
+
+    @field_validator("temperature", mode="before")
+    @classmethod
+    def _t(cls, v: Any) -> Quantity:
+        return _q(v, "K", "temperature", positive=True)  # type: ignore[return-value]
+
+    @field_validator("strand_diameter", mode="before")
+    @classmethod
+    def _sd(cls, v: Any) -> Quantity | None:
+        return _q(v, "m", "strand_diameter", positive=True, optional=True)
+
+    @field_validator("current_density", mode="before")
+    @classmethod
+    def _j(cls, v: Any) -> Quantity:
+        return _q(v, "A/m^2", "current_density", positive=True)  # type: ignore[return-value]

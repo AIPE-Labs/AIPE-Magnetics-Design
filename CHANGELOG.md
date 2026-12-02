@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.1 — 2026-12-02
+
+Maintenance release; no design number changes.
+
+- Requires `aipe-core>=0.2.1,<0.3`. The manifest declares Core `0.2.x` (dependency and `compatibility.core`), which is
+  what the code has used since 0.4.0; `engineering_state` stays `0.1.x` because the states written are Engineering
+  State 0.1.0. CI validates the manifest with AIPE-Registry v0.2.1, which accepts `0.2.x`.
+- The two AIPE-Core example documents copied into `tests/fixtures` are removed; the tests read them from the
+  `aipe-core` package (`aipe_core.example_path`), which ships its examples since 0.2.1.
+
 ## 0.5.0 — 2026-12-01
 
 Requires `aipe-magnetics-database>=0.4,<0.5` (the design view). Existing requests give the same numbers: the new

@@ -219,6 +219,29 @@ def build_server(config: ServerConfig | None = None):
                 payload[key] = value
         return run(api.design_transformer_from_waveforms, payload, created_at=created_at, export_state=export_state)
 
+    @server.tool(name="design_magnetic_slot", title="Design the magnetic component of a slot", annotations=read_only,
+                 description=("Design the magnetic component of ONE magnetic slot of an AIPE-Core Component Stress record. stress: "
+                              "{'kind': 'component_stress', 'path': ... | 'document': {...}, 'slot': id} or {'kind': 'component_stress_set', "
+                              "'path': ..., 'slot': id} (several operating points). Frequency, currents, flux linkage, turns ratio and slot "
+                              "inductance are taken from the record as given. A two-winding slot is designed by the waveform-informed "
+                              "transformer design (options in 'transformer': any field of design_transformer_from_waveforms except frequency, "
+                              "waveforms, turns_ratio_target). A single-winding slot needs 'inductor': {'construction': 'gapped_ferrite', "
+                              "'materials': [ferrites], 'cores'?, 'flux_limit'?, 'max_gap_over_window_height'?, 'thermal'?} (E / ETD pair with "
+                              "one centre-leg gap; turn count and ranking of the leading candidates come from a 2-D field solution that includes "
+                              "the winding loss caused by the gap, an order-of-magnitude figure; data.loss_against_size lists loss against "
+                              "core volume) or {'construction': 'ring_core_powder', 'material': name, 'cores'?, 'conductor'?: 'round'|'litz', "
+                              "'permeability_retained_min'?, 'thermal'?} (ring core without a discrete gap, ONE powder material; materials are "
+                              "not ranked against each other). The result is the result of the design that ran, with data.slot_entry "
+                              "(path taken; for a set, the sizing member and the selected design at every member). The tool only READS the named "
+                              f"file(s). Quantities are {QUANTITY_DOC}."))
+    def design_magnetic_slot(stress: dict[str, Any], transformer: dict[str, Any] | None = None, inductor: dict[str, Any] | None = None,
+                             export_state: bool = False, created_at: str | None = None) -> dict[str, Any]:
+        payload: dict[str, Any] = {"stress": stress}
+        for key, value in (("transformer", transformer), ("inductor", inductor)):
+            if value is not None:
+                payload[key] = value
+        return run(api.design_magnetic_slot, payload, created_at=created_at, export_state=export_state)
+
     @server.tool(name="measurement_requests", title="Measurement requests", annotations=read_only,
                  description=("Structured magnetic-material measurement requests for an excitation: for every (or the named) catalogue material the "
                               "coverage of B-H data, core loss vs f/B/T, DC bias, saturation vs temperature, complex permeability, winding AC resistance "

@@ -27,6 +27,7 @@ from aipe_magnetics_design.api.types import (
     InductorDesignRequest,
     MeasurementRequestSpec,
     OperatingPointSpec,
+    MagneticSlotDesignRequest,
     ReportRequest,
     TransformerDesignRequest,
     WaveformInformedTransformerRequest,
@@ -39,7 +40,8 @@ from aipe_magnetics_database.common.results import EngineeringResult
 
 __all__ = [
     "list_materials", "get_material", "compare_materials", "estimate_core_loss", "evaluate_hysteresis",
-    "design_inductor", "design_transformer", "design_transformer_from_waveforms", "validate_design", "measurement_requests",
+    "design_inductor", "design_transformer", "design_transformer_from_waveforms", "design_magnetic_slot", "validate_design",
+    "measurement_requests",
     "generate_report", "verification_status", "list_capabilities", "CAPABILITIES", "__version__",
 ]
 
@@ -63,6 +65,10 @@ CAPABILITIES: dict[str, dict[str, str]] = {
                                                          "exact RMS / harmonics, flux from the voltage integral, iGSE core loss, per-layer harmonic Dowell "
                                                          "copper loss, leakage / magnetising inductance, fill, thermal estimate; ranked integer-turn "
                                                          "candidates, square-current comparison, material comparison, optional Core state export."},
+    "design_magnetic_slot": {"id": "aipe.magnetics.design_magnetic_slot", "kind": "deterministic",
+                             "description": "Design the magnetic component of one slot of an AIPE-Core Component Stress record or stress set: a "
+                                            "two-winding slot by the waveform-informed transformer design, a single-winding slot as a ring-core "
+                                            "inductor without a discrete gap (powder core, one material per request)."},
     "validate_design": {"id": "aipe.magnetics.validate_design", "kind": "deterministic",
                         "description": "Saturation screening and operating-point validation of a design."},
     "measurement_requests": {"id": "aipe.magnetics.measurement_requests", "kind": "read_only",
@@ -212,6 +218,23 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
     except AIPEMagneticsError as error:
         return EngineeringResult.rejected(wd.CAP_WAVEFORM_DESIGN, error, inputs=kwargs)
     return _guard(wd.CAP_WAVEFORM_DESIGN, lambda: wd.design_transformer_from_waveforms(req, created_at=created_at, export_state=export_state),
+                  req.model_dump(mode="json", exclude_none=True))
+
+
+def design_magnetic_slot(request: MagneticSlotDesignRequest | dict | None = None, *, created_at: str | None = None,
+                         export_state: bool = False, **kwargs: Any) -> EngineeringResult:
+    """Design the magnetic component of one slot of a Component Stress record (or stress set); the slot decides the construction.
+
+    The result is the result of the design that ran (transformer or ring-core inductor) with ``data.slot_entry``.
+    ``created_at`` / ``export_state`` apply to a two-winding slot, as in :func:`design_transformer_from_waveforms`.
+    """
+    from aipe_magnetics_design.design import slot as sl
+
+    try:
+        req = _coerce(MagneticSlotDesignRequest, request, kwargs)
+    except AIPEMagneticsError as error:
+        return EngineeringResult.rejected(sl.CAP_SLOT, error, inputs=kwargs)
+    return _guard(sl.CAP_SLOT, lambda: sl.design_magnetic_slot(req, created_at=created_at, export_state=export_state),
                   req.model_dump(mode="json", exclude_none=True))
 
 

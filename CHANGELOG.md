@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.6.0 — 2026-12-02
+
+### Added
+
+- Manufacturer core-loss curve fits (`magnetics`, `micrometals`, `poco`, `tdg`) are evaluated from the Database
+  design view (`ManufacturerLossEvaluator`), with the status "published by the source; not re-fitted or verified
+  by AIPE". The equation forms and units come from the OpenMagnetics MKF reference implementation because the
+  Database records carry the coefficients only; no value has been compared with a manufacturer datasheet. The
+  transformer search is unchanged. See `docs/design-view.md`.
+- `design_magnetic_slot` (Python API and MCP tool): one entry that designs the magnetic component of one slot of an
+  AIPE-Core Component Stress record or stress set. A two-winding slot runs the waveform-informed transformer
+  design, a single-winding slot the inductor design the request names (`gapped_ferrite` or `ring_core_powder`). With a stress set the inductor is sized for
+  every operating point and ranked by the weighted loss; the transformer is designed at the sizing point and the
+  selected design is checked at the others. See `docs/magnetic-slot.md`.
+- Gapped ferrite inductor design for a single-winding magnetic slot (`design.inductors.gapped_ferrite`): E and ETD
+  pairs of the design view, flux limit at the smallest effective area, one centre-leg gap with a fringing estimate.
+  An analytical pass forms a pool; for a bounded number of pairs the turn count is then chosen, and the candidates
+  ranked, by the total loss of the package's 2-D field solution of the same geometry, which contains the loss the
+  gap's fringing field induces in the winding (`design/inductors/field_check.py`). The analytical loss alone was
+  about a third of the field total on the example designs and chose too many turns. A turn count is accepted only
+  if the field inductance confirms the gap within 15 %. Winding-to-leg spacing is a parameter; the result also gives
+  the figures for a strand chosen against the highest significant harmonic. Verification level L0. See
+  `docs/gapped-ferrite-inductor.md`.
+- Ring-core inductor design for a single-winding magnetic slot (`design.inductors.ring_core`): field and flux from the stored B-H curve, so the DC bias is part of the inductance and of the permeability
+  check; winding layout for ring cores (`geometry/toroid_winding.py`); stress taken from an AIPE-Core Component
+  Stress inductor slot or from a DC current with ripple. See `docs/ring-core-inductor.md`.
+
+### Changed
+
+- The `aipe_magnetics` import shim stays in this release; its announced removal moves from 0.6 to 0.7 (0.6.0 adds
+  capabilities and removes nothing).
+- The design-view search no longer excludes a material that stores no density (13 more materials are listed, 108 in
+  all). Density gives the core mass only; a candidate without it reports the mass as not evaluated. The 10 kW DAB
+  example selects the same design with the same numbers.
+
 ## 0.5.1 — 2026-12-02
 
 Maintenance release; no design number changes.

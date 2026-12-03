@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aipe-magnetics-design"
-version = "0.5.1"
+version = "0.6.0"
 description = "AIPE Magnetics Design: core-loss and hysteresis models (Steinmetz, iGSE, Bertotti, Jiles-Atherton, data-driven), inductor and transformer design, winding loss, saturation, verification evidence, CLI, MCP server and agent plugins. Reads all magnetic data from aipe-magnetics-database."
 readme = "README.md"
 requires-python = ">=3.10"

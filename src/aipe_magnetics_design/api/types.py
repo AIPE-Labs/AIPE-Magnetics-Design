@@ -740,3 +740,169 @@ class MeasurementRequestSpec(_Spec):
     @classmethod
     def _h(cls, v: Any) -> Quantity | None:
         return _q(v, "A/m", "dc_bias_field_max", nonnegative=True, optional=True)
+
+
+class InductorStressSpec(_Spec):
+    """Stress of a single-winding magnetic slot: an AIPE-Core Component Stress inductor slot, or a DC current with a triangular ripple."""
+
+    kind: Literal["component_stress", "component_stress_set", "ripple"]
+    path: str | None = Field(default=None, description="component_stress / component_stress_set: file path (a set is read from a file only)")
+    document: dict[str, Any] | None = Field(default=None, description="component_stress: in-memory document instead of a file")
+    slot: str | None = Field(default=None, description="component_stress: id of the magnetic slot (default: the only single-winding slot)")
+    inductance: Quantity | None = Field(default=None, description="ripple: required inductance over the current swing")
+    frequency: Quantity | None = Field(default=None, description="ripple: repetition frequency")
+    current_dc: Quantity | None = Field(default=None, description="ripple: mean current")
+    ripple_peak_to_peak: Quantity | None = Field(default=None, description="ripple: peak-to-peak ripple current")
+    duty: float = Field(default=0.5, gt=0, lt=1, strict=True, description="ripple: rising fraction of the period")
+
+    @field_validator("inductance", mode="before")
+    @classmethod
+    def _l(cls, v: Any) -> Quantity | None:
+        return _q(v, "H", "inductance", positive=True, optional=True)
+
+    @field_validator("frequency", mode="before")
+    @classmethod
+    def _f(cls, v: Any) -> Quantity | None:
+        return _q(v, "Hz", "frequency", positive=True, optional=True)
+
+    @field_validator("current_dc", mode="before")
+    @classmethod
+    def _i(cls, v: Any) -> Quantity | None:
+        return _q(v, "A", "current_dc", optional=True)
+
+    @field_validator("ripple_peak_to_peak", mode="before")
+    @classmethod
+    def _r(cls, v: Any) -> Quantity | None:
+        return _q(v, "A", "ripple_peak_to_peak", nonnegative=True, optional=True)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "InductorStressSpec":
+        if self.kind == "component_stress":
+            if (self.path is None) == (self.document is None):
+                raise ValueError("kind 'component_stress' needs exactly one of path or document")
+        elif self.kind == "component_stress_set":
+            if self.path is None or self.document is not None:
+                raise ValueError("kind 'component_stress_set' needs path (members are read relative to the file)")
+        elif None in (self.inductance, self.frequency, self.current_dc, self.ripple_peak_to_peak):
+            raise ValueError("kind 'ripple' needs inductance, frequency, current_dc and ripple_peak_to_peak")
+        return self
+
+
+class RingCoreInductorRequest(_Spec):
+    """Ring-core inductor without a discrete gap (powder core) for one single-winding magnetic slot; data from the Database design view."""
+
+    stress: InductorStressSpec
+    material: str = Field(description="one material of the design view with a stored B-H curve and a published loss model")
+    cores: list[str] | None = Field(default=None, description="ring-core shape ids or names; None = every ring shape of the design view")
+    temperature: Quantity = Field(default_factory=lambda: Quantity(value=373.15, unit="K"))
+    conductor: Literal["round", "litz"] = "round"
+    strand_diameter: Quantity | None = Field(default=None, description="litz: strand copper diameter (default 0.1 mm)")
+    current_density: Quantity = Field(default_factory=lambda: Quantity(value=4.0e6, unit="A/m^2"),
+                                      description="RMS current density that sizes the conductor")
+    permeability_retained_min: float = Field(default=0.5, gt=0, le=1, strict=True, description="lowest accepted differential permeability at "
+                                             "the peak current, relative to the low-field value")
+    minimum_hole_fraction: float = Field(default=0.5, ge=0, lt=1, strict=True,
+                                         description="open bore that must remain, as a fraction of the inner diameter")
+    core_coating: Quantity = Field(default_factory=lambda: Quantity(value=0.0, unit="m"), description="coating or tape on the core, each side")
+    thermal: ThermalSpec | None = Field(default_factory=ThermalSpec, description="None = no temperature estimate")
+    max_candidates: int = Field(default=5, ge=1, le=50, strict=True)
+
+    @field_validator("temperature", mode="before")
+    @classmethod
+    def _t(cls, v: Any) -> Quantity:
+        return _q(v, "K", "temperature", positive=True)  # type: ignore[return-value]
+
+    @field_validator("strand_diameter", mode="before")
+    @classmethod
+    def _sd(cls, v: Any) -> Quantity | None:
+        return _q(v, "m", "strand_diameter", positive=True, optional=True)
+
+    @field_validator("current_density", mode="before")
+    @classmethod
+    def _j(cls, v: Any) -> Quantity:
+        return _q(v, "A/m^2", "current_density", positive=True)  # type: ignore[return-value]
+
+    @field_validator("core_coating", mode="before")
+    @classmethod
+    def _c(cls, v: Any) -> Quantity:
+        return _q(v, "m", "core_coating", nonnegative=True)  # type: ignore[return-value]
+
+
+class MagneticSlotStressSpec(_Spec):
+    """An AIPE-Core Component Stress document, or a Component Stress Set, and the magnetic slot to design."""
+
+    kind: Literal["component_stress", "component_stress_set"]
+    path: str | None = Field(default=None, description="file path (a set is read from a file only; its members are read relative to it)")
+    document: dict[str, Any] | None = Field(default=None, description="component_stress: in-memory document instead of a file")
+    slot: str | None = Field(default=None, description="id of the magnetic slot (default: the only magnetic slot of the document)")
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "MagneticSlotStressSpec":
+        if self.kind == "component_stress_set":
+            if self.path is None or self.document is not None:
+                raise ValueError("kind 'component_stress_set' needs path")
+        elif (self.path is None) == (self.document is None):
+            raise ValueError("kind 'component_stress' needs exactly one of path or document")
+        return self
+
+
+class MagneticSlotDesignRequest(_Spec):
+    """Design the magnetic component of one slot of a Component Stress record; the slot decides the construction."""
+
+    stress: MagneticSlotStressSpec
+    transformer: dict[str, Any] | None = Field(default=None, description="two-winding slot: options of WaveformInformedTransformerRequest "
+                                               "other than frequency, waveforms and turns_ratio_target (taken from the stress record)")
+    inductor: dict[str, Any] | None = Field(default=None, description="single-winding slot: options of RingCoreInductorRequest other than "
+                                            "stress; 'material' is required")
+
+
+class GappedFerriteInductorRequest(_Spec):
+    """Gapped ferrite inductor on an E or ETD core pair for one single-winding magnetic slot; data from the Database design view."""
+
+    stress: InductorStressSpec
+    materials: list[str] = Field(min_length=1, description="ferrite materials of the design view (Bsat, initial permeability, loss model)")
+    cores: list[str] | None = Field(default=None, description="core shape ids or names; None = every shape of core_families")
+    core_families: list[Literal["e", "etd"]] = Field(default_factory=lambda: ["e", "etd"])
+    tolerance_rule: Literal["midpoint", "minimum", "maximum"] = "midpoint"
+    loss_model_preference: Literal["published", "typed"] = "published"
+    temperature: Quantity = Field(default_factory=lambda: Quantity(value=373.15, unit="K"))
+    flux_limit: FluxLimitSpec = Field(default_factory=FluxLimitSpec)
+    conductor: Literal["round", "litz"] = "litz"
+    strand_diameter: Quantity | None = Field(default=None, description="litz: strand copper diameter (default 0.1 mm)")
+    current_density: Quantity = Field(default_factory=lambda: Quantity(value=4.0e6, unit="A/m^2"))
+    window_utilisation: float = Field(default=0.8, gt=0, le=1, strict=True,
+                                      description="share of the usable coil-former window the winding may take (square packing)")
+    field_check: bool = Field(default=True, description="choose the turn count of the leading candidates, and rank them, by the 2-D field "
+                              "solution (winding loss with the gap present) instead of the analytical loss")
+    field_candidates: int = Field(default=8, ge=1, le=30, strict=True, description="cap on the candidates of the analytical pass that get "
+                                  "field solutions")
+    field_turn_evaluations: int = Field(default=6, ge=2, le=20, strict=True, description="turn counts spread over the allowed range per "
+                                        "candidate before the best is refined")
+    inductance_field_tolerance: float = Field(default=0.15, gt=0, le=0.5, strict=True, description="field pass: accepted deviation of the "
+                                              "inductance from the field energy from the required value")
+    winding_to_leg_spacing: Quantity = Field(default_factory=lambda: Quantity(value=1.6e-3, unit="m"), description="field model: distance "
+                                             "from the centre leg to the first layer (default: the generic coil former, 1.6 mm)")
+    max_gap_over_window_height: float = Field(default=0.1, gt=0, le=0.5, strict=True, description="guard: largest gap evaluated, as a "
+                                              "fraction of the window height; it bounds the scans and is not a design rule")
+    thermal: ThermalSpec | None = Field(default_factory=ThermalSpec)
+    max_candidates: int = Field(default=5, ge=1, le=50, strict=True)
+
+    @field_validator("temperature", mode="before")
+    @classmethod
+    def _t(cls, v: Any) -> Quantity:
+        return _q(v, "K", "temperature", positive=True)  # type: ignore[return-value]
+
+    @field_validator("strand_diameter", mode="before")
+    @classmethod
+    def _sd(cls, v: Any) -> Quantity | None:
+        return _q(v, "m", "strand_diameter", positive=True, optional=True)
+
+    @field_validator("winding_to_leg_spacing", mode="before")
+    @classmethod
+    def _ws(cls, v: Any) -> Quantity:
+        return _q(v, "m", "winding_to_leg_spacing", positive=True)  # type: ignore[return-value]
+
+    @field_validator("current_density", mode="before")
+    @classmethod
+    def _j(cls, v: Any) -> Quantity:
+        return _q(v, "A/m^2", "current_density", positive=True)  # type: ignore[return-value]

@@ -13,7 +13,7 @@ The numbers below were produced with AIPE-Magnetics-Database v0.4.0.
 | Quantity | Source |
 | --- | --- |
 | Bsat points, initial permeability, density, Curie temperature, resistivity | stored in the Database, read through `material_view` |
-| Core-loss model | the record a source published (OpenMagnetics MAS Steinmetz form), or AIPE's typed Steinmetz sets where the Database has them (10 materials) |
+| Core-loss model | the record a source published (OpenMagnetics MAS Steinmetz form; manufacturer curve fits for powder cores), or AIPE's typed Steinmetz sets where the Database has them (10 materials) |
 | Core dimensions | stored in the Database (`core_view`), nominal or as a tolerance range |
 | Effective parameters Ae, le, Ve | datasheet values for the five curated cores; for every other core **computed here** from the dimensions |
 | Coil former (window, mean turn length) | datasheet for the curated cores; otherwise **assumed here** |
@@ -32,12 +32,48 @@ limitation and in `data.loss_model`. What else the result states about such a mo
   lies inside the data the parameters were fitted to is unknown.
 - For a non-sinusoidal flux, iGSE with the published `alpha`, `beta` and the temperature factor folded into `k` is
   AIPE's step, not the source's.
-- Of the 95 materials with Bsat, permeability, density and a Steinmetz record: 23 records have a linear temperature
+- The search lists the 108 materials with Bsat, permeability and a Steinmetz record (density is not required: it
+  gives the core mass only, which is otherwise reported as not evaluated). Of the 95 among them that also store a
+  density: 23 records have a linear temperature
   factor (no `ct2`), 32 have none (the value is then the same at every temperature, and says so). At 100 degC,
   82 are inside their published frequency range at 100 kHz, 61 at 20 kHz, 57 at 500 kHz.
 
-Not implemented: the manufacturer equations (`magnetics`, `micrometals`, `tdg`, `poco`, `roshen`). A material that
-has only such a record is listed as not evaluable with that reason.
+### Manufacturer curve fits (powder cores)
+
+`magnetics`, `micrometals`, `poco` and `tdg` records are evaluated by `ManufacturerLossEvaluator`
+(397 records on 339 powder-alloy materials: magnetics 161 / 131, micrometals 121 / 93,
+tdg 67 / 67, poco 48 / 48 records / materials). The transformer search does not use them: it still lists materials by
+their Steinmetz record. They are the loss models for the inductor design that follows.
+
+| Form | Equation as evaluated (f in Hz, B amplitude in T, Pv in W/m3) |
+| --- | --- |
+| `magnetics` | `a B^b f^c` |
+| `micrometals` | `f / (a/B^3 + b/B^2.3 + c/B^1.65) + d B^2 f^2` |
+| `poco` | `1000 (a (10 B)^b f/1000 + c (10 B f/1000)^2)` |
+| `tdg` | `1000 (10 B)^a (b f/1000 + c (f/1000)^d)` |
+
+What is and is not known about them:
+
+- **The Database record carries the coefficients only, neither the equation nor its units.** Both are taken from
+  the OpenMagnetics MKF reference implementation (`src/physical_models/CoreLosses.cpp`,
+  `CoreLossesProprietaryModel`, read 2026-12-02). Every evaluation says so. The Database should store the equation
+  and units with the record.
+- Until one published loss point per form has been compared with a manufacturer document, the status of every
+  such result reads "published by the source; not re-fitted or verified by AIPE; equation form and units not
+  confirmed against a manufacturer document". These models must not rank anything before that check.
+- No record states a frequency, flux-density or temperature range, and none has a temperature dependence.
+- Checked here: each form against the equation written out by hand, and the order of magnitude of the stored
+  records at 100 kHz, 0.1 T (all 397 evaluate; 330 to 1,700 kW/m3 in a sample of 16). **Not
+  checked: any value against a manufacturer datasheet.** The implementation and the reference come from the same
+  source, so their agreement shows that the code is right, not that the coefficients are.
+- Non-sinusoidal flux is AIPE's step: a term proportional to f is an energy per cycle and is taken at the flux
+  amplitude (shape-independent while the flux has no minor loops; a shape with minor loops is reported as
+  underestimated); power-law terms use iGSE with the published exponents. For the `B^2 f^2` term this equals
+  scaling with the mean square of dB/dt.
+- 89 of these materials store no density (all 48 `poco`, 41 `magnetics`). Density is needed for the core mass only;
+  such a material is not excluded, its mass is reported as not evaluated.
+
+Not implemented: `roshen` (10 ferrite records, which also have Steinmetz records).
 
 ## Rules of the search
 
@@ -130,7 +166,7 @@ What remains unvalidated:
 | catalogue (default) | 10 listed, 3 evaluable | 5 | E 70/33/32, N87, 20 : 10 | 34.9 W |
 | view, N87 only, typed sets (same loss parameters as the catalogue) | 1 | 106 E shapes, 29 offered in N87 | E 70/33/32, N87, 20 : 10 | 34.8 W |
 | view, N87 only, published record | 1 | same | E 70/33/32, N87, 20 : 10 | 31.1 W |
-| view, all materials, published records (the rule) | 95 listed, 70 evaluable | 106 E shapes, 164 offered pairs, 30 in detail | E 65/32/27, 3C90, 22 : 11 | 31.0 W |
+| view, all materials, published records (the rule) | 108 listed, 70 evaluable | 106 E shapes, 171 offered pairs, 30 in detail | E 65/32/27, 3C90, 22 : 11 | 31.0 W |
 
 Reading:
 

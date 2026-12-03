@@ -11,9 +11,11 @@ import aipe_magnetics_design.api as api
 from aipe_magnetics_database.common.jsonio import sha256_file
 from aipe_magnetics_design.integrations.aipe_core.state import validate_engineering_state
 
-FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
-DAB = FIXTURES / "core-dab-10kw-component-stress.json"
-INVERTER = FIXTURES / "core-inverter-100kw-component-stress.json"
+import aipe_core
+
+# AIPE-Core ships its example documents in the package (0.2.1 and later); no copy is kept in this repository
+DAB = Path(aipe_core.example_path("dab-10kw/component-stress"))
+INVERTER = Path(aipe_core.example_path("inverter-100kw/component-stress"))
 KHZ100 = {"value": 100, "unit": "kHz"}
 BASE = {"frequency": KHZ100, "turns_ratio_target": 2.0, "loss_density_target": {"value": 300, "unit": "kW/m^3"}, "max_candidates": 10}
 SPS = {"kind": "sps", "sps": {"power": {"value": 10, "unit": "kW"}, "primary_voltage": {"value": 800, "unit": "V"},

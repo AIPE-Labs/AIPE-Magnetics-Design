@@ -16,7 +16,7 @@ under `extensions["aipe.magnetics"]`.
 
 **Dependencies:** `aipe-core` is a required Python dependency (validation of every exported state). Nothing at
 runtime needs an AIPE-Registry service, an orchestrator or another domain expert. The manifest's compatibility
-fields stay at `0.1.x` until the Registry schema accepts `0.2.x`.
+fields declare Core `0.2.x`; `engineering_state` stays `0.1.x` because the states written are Engineering State 0.1.0.
 
 ## Round trip (tested)
 

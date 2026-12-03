@@ -16,7 +16,7 @@ All mathematics lives in ``models`` / ``engineering`` / ``design`` and is callab
 
 from __future__ import annotations
 
-__version__ = "0.5.0"
+__version__ = "0.5.1"
 TOOL_ID = "aipe.magnetics"
 TOOL_NAME = "AIPE Magnetics Design"
 SCHEMA_VERSION = "0.2.0"

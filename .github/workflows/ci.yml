@@ -11,9 +11,9 @@ permissions:
 env:
   DATABASE_REQUIREMENT: "aipe-magnetics-database @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Database.git@v0.4.0"
   DATABASE_REF: v0.4.0
-  CORE_REQUIREMENT: "aipe-core[validation] @ git+https://github.com/AIPE-Labs/AIPE-Core.git@v0.2.0"
-  CORE_REF: v0.2.0
-  REGISTRY_REF: v0.1.0
+  CORE_REQUIREMENT: "aipe-core[validation] @ git+https://github.com/AIPE-Labs/AIPE-Core.git@v0.2.1"
+  CORE_REF: v0.2.1
+  REGISTRY_REF: v0.2.1
 
 jobs:
   test:

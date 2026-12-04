@@ -7,12 +7,13 @@ on:
 permissions:
   contents: read
 
-# Every AIPE dependency is pinned to a tagged release, so a run is reproducible.
+# Every AIPE dependency is pinned, so a run is reproducible: the two packages to exact PyPI versions, the checkouts
+# used by the ecosystem job to the matching tags.
 env:
-  DATABASE_REQUIREMENT: "aipe-magnetics-database @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Database.git@v0.4.0"
-  DATABASE_REF: v0.4.0
-  CORE_REQUIREMENT: "aipe-core[validation] @ git+https://github.com/AIPE-Labs/AIPE-Core.git@v0.2.1"
-  CORE_REF: v0.2.1
+  DATABASE_REQUIREMENT: "aipe-magnetics-database==0.4.1"
+  DATABASE_REF: v0.4.1
+  CORE_REQUIREMENT: "aipe-core[validation]==0.2.2"
+  CORE_REF: v0.2.2
   REGISTRY_REF: v0.2.1
 
 jobs:

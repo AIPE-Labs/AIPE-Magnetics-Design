@@ -14,7 +14,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 CLAUDE_PLUGIN = ROOT / "plugins" / "claude" / "aipe-magnetics-design"
 CODEX_PLUGIN = ROOT / "plugins" / "codex" / "aipe-magnetics-design"
-SKILLS = ["magnetic-material-analysis", "inductor-design", "transformer-design", "magnetic-loss-modelling", "magnetic-engineering-review"]
+SKILLS = ["magnetic-material-analysis", "inductor-design", "transformer-design", "magnetic-loss-modelling", "magnetic-engineering-review",
+          "magnetic-slot-design"]
 NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 

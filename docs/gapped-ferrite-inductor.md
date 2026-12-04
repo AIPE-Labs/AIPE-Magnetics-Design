@@ -135,8 +135,9 @@ Neither was measured.
 
 ## What is not modelled or validated
 
-- **Verification level L0.** No independent reference exists for any figure here. The path to L1 is an independent
-  reference for one design: a published worked example of a gapped ferrite inductor with measured or 3-D loss, or
+- **Software-correctness evidence only.** Results read `L1 partially_verified (L1: software correctness only)`:
+  the checks cover dispatch, rejection of invalid input and determinism. No loss, temperature or gap figure has
+  been compared with an independent reference. What would change that is an independent reference for one design: a published worked example of a gapped ferrite inductor with measured or 3-D loss, or
   the same design solved in AIPE-Field-Simulation (a cross-repository step that has not been taken).
 - **The field figures are an order of magnitude, not a design value.** A 2-D planar section stands for the whole
   depth and the whole turn, so the fringing at the front and back faces of the gap and the end turns are not

@@ -50,6 +50,9 @@ The core-loss value was cross-checked by an independent numerical iGSE integrati
 
 ## What is not validated
 
+- Results read `L1 partially_verified (L1: software correctness only)`: the checks cover dispatch, rejection of
+  invalid input and determinism. No loss, temperature or inductance figure has been compared with an independent
+  reference, and this design has no field check.
 - The loss models are manufacturer curve fits: "published by the source; not re-fitted or verified by AIPE;
   equation form and units not confirmed against a manufacturer document". Supporting evidence for the units of the
   `magnetics` form, short of a document: converting the stored `a` back with `a = a_SI / (1000 * 1000^-c)` gives

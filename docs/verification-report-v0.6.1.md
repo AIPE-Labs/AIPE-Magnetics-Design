@@ -1,10 +1,10 @@
 # AIPE Magnetics verification report
 
-Tool version: `0.6.0`
+Tool version: `0.6.1`
 
 Levels: L1 software/schema correctness, L2 numerical and physical consistency, L3 engineering application validation. Evidence is tracked per capability and operating range; there is no global validated flag.
 
-Checks: 56, pass: 56, fail: 0
+Checks: 60, pass: 60, fail: 0
 
 | Capability | Highest passing level | Pass | Fail | Not run |
 | --- | --- | --- | --- | --- |
@@ -15,7 +15,10 @@ Checks: 56, pass: 56, fail: 0
 | `aipe.magnetics.data.schema` | L1 | 2 | 0 | 0 |
 | `aipe.magnetics.data.sources` | L1 | 4 | 0 | 0 |
 | `aipe.magnetics.data.units` | L2 | 1 | 0 | 0 |
+| `aipe.magnetics.design_gapped_ferrite_inductor` | L1 | 1 | 0 | 0 |
 | `aipe.magnetics.design_inductor` | L2 | 1 | 0 | 0 |
+| `aipe.magnetics.design_magnetic_slot` | L1 | 2 | 0 | 0 |
+| `aipe.magnetics.design_ring_core_inductor` | L1 | 1 | 0 | 0 |
 | `aipe.magnetics.design_transformer` | L2 | 4 | 0 | 0 |
 | `aipe.magnetics.engineering.formulas` | L2 | 2 | 0 | 0 |
 | `aipe.magnetics.engineering.winding` | L2 | 1 | 0 | 0 |
@@ -57,7 +60,11 @@ Checks: 56, pass: 56, fail: 0
   - note: explicit unit mappings enforced; overrides and confirmations recorded; originals retained
 - **PASS** `check:data.unit-normalisation-reproducible` (L2, analytical_reference) - Unit normalisation reproduces analytically defined conversion factors exactly (degC->K offset 273.15, SI prefixes, 1 Oe = 1000/(4 pi) A/m) in the scalar registry, in Quantity.si (original retained) and in the vectorised array path, which is bit-identical to the scalar path. Method: Compare units.convert, Quantity.si and convert_array against expected values computed from the defining relations; exact equality is required for every case; dimensionally wrong conversions must raise. Metrics: cases=12, max_rel_error=0.0
   - note: all conversions exact; array path bit-identical to scalar path
+- **PASS** `check:gapped-ferrite-inductor.deterministic-and-rejects-invalid-input` (L1, determinism) - The gapped ferrite inductor design, including its 2-D field pass, gives identical output for identical input and rejects a powder material. Method: AIPE-Core example dab-10kw/component-stress, slot magnetic.series-inductor, N87 on the design-view shape E 65/32/27 with the field pass, run twice; the same request with Kool Mu 26.
 - **PASS** `check:engineering.inductor-design-self-consistent` (L2, physical_consistency) - The gapped inductor design satisfies the reluctance model exactly: L = mu0 N^2 Ae/(g + le/mu_i), B_pk = L I_pk/(N Ae) <= allowed, AC amplitude = L dI/(2 N Ae). Method: Design a 100 uH / 25 A inductor on E 65/32/27 in N87 and recompute the relations from the catalogue parameters. range: {'materials': ['material.tdk-n87'], 'excitation': ['triangular', 'sinusoidal'], 'frequency': {'min': 50000.0, 'max': 500000.0, 'unit': 'Hz'}, 'temperature': {'min': 368.15, 'max': 378.15, 'unit': 'K'}, 'flux_density_peak': {'min': 0.0, 'max': 0.3, 'unit': 'T'}, 'note': 'bundled N87 record with the TDK 100 degC datasheet-fit Steinmetz set'} Metrics: inductance_roundtrip=1.3552527156068805e-16, flux_density_peak=0.0, ac_amplitude=0.0, within_allowed=0.0, gap_nonnegative=0.0, turns=18, air_gap_m=0.002111436501660626
+- **PASS** `check:slot.stress-record-is-authoritative` (L1, invalid_input_rejection) - The slot entry rejects a request that overrides a quantity of the stress record, a record with several slots and no slot id (listing the slots), an unknown slot id, and a single-winding slot without a named construction. Method: AIPE-Core example dab-10kw/component-stress: four invalid requests; each must be rejected with the stated reason. Metrics: override=1.0, no_slot_id=1.0, unknown_slot=1.0, no_construction=1.0
+- **PASS** `check:slot.transformer-slot-equals-direct-design` (L1, software) - For a two-winding slot design_magnetic_slot returns the result of design_transformer_from_waveforms on the same stress record: same capability id, material, core, turns and total loss; data.slot_entry names the path. Method: AIPE-Core example dab-10kw/component-stress, slot magnetic.transformer: design through the slot entry and directly (frequency 100 kHz, turns ratio 2 from the record) and compare. Metrics: total_loss_W=41.95952409408103
+- **PASS** `check:ring-core-inductor.deterministic-and-rejects-invalid-input` (L1, determinism) - The ring-core inductor design gives identical output for identical input, rejects a field outside the stored B-H curve instead of extrapolating, and is rejected for a single-winding slot when no material is named. Method: AIPE-Core example dab-10kw/component-stress, slot magnetic.series-inductor, Kool Mu 26 on two ring shapes, run twice; a 300 A / 5 mH request on T 50/25/19; a request without inductor.material.
 - **PASS** `check:engineering.demo-deterministic` (L1, determinism) - Two independent runs of the demonstration design produce byte-identical result envelopes (no timestamps, no randomness). Method: Run design_transformer twice with the demonstration specification and compare the JSON serialisations. Metrics: bytes=29712
 - **PASS** `check:engineering.invalid-inputs-rejected` (L1, invalid_input_rejection) - Impossible or out-of-domain design inputs are returned as explicit rejections (never exceptions, never silently adjusted results). Method: Call the API with negative/zero/huge values, wrong dimensions, unknown material and core, out-of-range temperature and an infeasible specification; every call must return status 'rejected' with an error record. Metrics: cases=9, rejected=9
 - **PASS** `check:engineering.transformer-design-self-consistent` (L2, physical_consistency) - The 10 kW / 100 kHz DAB transformer design on N87 reproduces by hand: Faraday turns and peak flux density, secondary turns, iGSE triangular core loss from the stored parameter set, copper loss from the reported winding data, window fill and loss totals. Method: Run design_transformer with the demonstration specification; recompute every headline value independently from the selected core's datasheet parameters and the N87 100 degC parameter set (closed forms), tolerance 1e-9 relative. range: {'materials': ['material.tdk-n87'], 'excitation': ['triangular', 'sinusoidal'], 'frequency': {'min': 50000.0, 'max': 500000.0, 'unit': 'Hz'}, 'temperature': {'min': 368.15, 'max': 378.15, 'unit': 'K'}, 'flux_density_peak': {'min': 0.0, 'max': 0.3, 'unit': 'T'}, 'note': 'bundled N87 record with the TDK 100 degC datasheet-fit Steinmetz set'} Metrics: flux_density_peak=0.0, turns_secondary=10, flux_within_allowed=0.0, loss_density=1.752088573481883e-11, core_loss=1.7520877898975605e-11, copper_loss=0.0, total_loss=0.0, currents_p_over_v=0.0, selected_core=core.tdk-e65-32-27, turns_primary=21, flux_density_peak_T=0.1780151312861593, loss_density_W_per_m3=273901.03926851257

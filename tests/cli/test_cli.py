@@ -132,3 +132,20 @@ def test_info_reports_the_bundled_evidence_state_loudly(capsys):
         assert "records" in out
     else:
         assert "MISSING" in out and "--update-bundled" in out
+
+
+def test_design_slot_command(capsys):
+    """`design slot` reaches design_magnetic_slot: a transformer slot runs, a single-winding slot needs its construction."""
+    import aipe_core
+
+    from aipe_magnetics_design.cli.main import main
+    stress = str(aipe_core.example_path("dab-10kw/component-stress"))
+    assert main(["design", "slot", "--stress", stress, "--slot", "magnetic.transformer", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "ok" and payload["data"]["slot_entry"]["path"] == "waveform_informed_transformer"
+    assert main(["design", "slot", "--stress", stress, "--slot", "magnetic.series-inductor"]) == 2
+    assert "inductor.construction" in capsys.readouterr().out
+    assert main(["design", "slot", "--stress", stress]) == 2                       # two slots: the id is required
+    assert "magnetic.series-inductor (inductor, 1 winding)" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="exactly one --material"):
+        main(["design", "slot", "--stress", stress, "--slot", "magnetic.series-inductor", "--construction", "ring_core_powder"])

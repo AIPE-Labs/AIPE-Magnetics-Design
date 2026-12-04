@@ -49,7 +49,10 @@ def test_single_winding_slot_gives_the_ring_core_inductor_and_needs_a_material()
     result = api.design_magnetic_slot(stress={"kind": "component_stress", "path": STRESS, "slot": "magnetic.series-inductor"}, inductor=INDUCTOR)
     assert result.status == "ok" and result.capability == "aipe.magnetics.design_ring_core_inductor"
     assert result.data["slot_entry"]["path"] == "ring_core_inductor"
-    assert result.verification.level == "L0"                             # no evidence record: nothing is claimed
+    # software-correctness evidence only: the status carries that scope, and the limitation stands next to it
+    assert result.verification.level == "L1" and result.verification.state == "partially_verified"
+    assert result.verification.statement.startswith("partially_verified (L1: software correctness only)")
+    assert any(l.code == "no_independent_reference" for l in result.limitations)
     assert result.values["inductance_over_current_swing"].quantity.value >= 35e-6
 
 

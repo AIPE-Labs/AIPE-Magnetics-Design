@@ -209,8 +209,7 @@ def v01_examples_migrate_and_validate() -> CheckResult:
            "a 1e306 kA/m field and a shape mismatch raise InvalidInputError and write nothing.")
 def hdf5_roundtrip_checksums() -> CheckResult:
     if not h5py_available():
-        return CheckResult(passed=False, notes=["h5py is not installed (install aipe-magnetics-design[hdf5]); the HDF5 round-trip "
-                                                "was NOT executed, so no evidence exists for this capability"])
+        return CheckResult.skipped("needs the hdf5 extra: pip install 'aipe-magnetics-design[hdf5]'")
     import h5py  # type: ignore
 
     problems: list[str] = []

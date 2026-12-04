@@ -40,21 +40,44 @@ def bundle_payload(report: VerificationReport) -> dict:
     return payload
 
 
-def main_cli(*, output: Path, capability: str | None = None, check_bundled: bool = False, update_bundled: bool = False) -> int:
+def _counts(statuses: list[str]) -> str:
+    """``N passed, F failed, K not run of T checks``: the three never add up silently to a pass count."""
+    return (f"{statuses.count('pass')} passed, {statuses.count('fail')} failed, {statuses.count('not_run')} not run "
+            f"of {len(statuses)} checks")
+
+
+def main_cli(*, output: Path, capability: str | None = None, check_bundled: bool = False, update_bundled: bool = False,
+             require_all: bool = False) -> int:
+    """Run the suite. Exit status 1 for a failed check or a difference from the bundled evidence.
+
+    A check that could not be executed because an optional package is absent is reported as *not run* with what it
+    needs; it is not a failure and not a pass, and ``--check-bundled`` compares the checks that ran. ``require_all``
+    (CI, releases) turns any not-run check into a failure, and ``--update-bundled`` refuses an incomplete run.
+    """
     outcomes = run_suite(capability=capability)
     report = build_report(outcomes)
     json_path, md_path = write_reports(report, output)
     totals = report.summary.get("_totals", {})
-    failed = [o for o in outcomes if o.status != "pass"]
-    print(f"verification: {totals.get('pass', 0)} passed, {totals.get('fail', 0)} failed, {len(outcomes)} checks in {totals.get('duration_s', 0)} s")
+    failed = [o for o in outcomes if o.status == "fail"]
+    not_run = [o for o in outcomes if o.status == "not_run"]
+    print(f"verification: {_counts([o.status for o in outcomes])} in {totals.get('duration_s', 0)} s")
     for o in failed:
         print(f"  FAIL {o.spec.id} ({o.spec.capability})" + (f": {o.error.strip().splitlines()[-1]}" if o.error else ""))
+    for o in not_run:
+        print(f"  NOT RUN {o.spec.id} ({o.spec.capability}): {o.result.not_run}")
     print(f"reports: {json_path} ; {md_path}")
     status = 0 if not failed else 1
+    if require_all and not_run:
+        print(f"--require-all: {len(not_run)} check(s) were not run", file=sys.stderr)
+        status = 1
     bundled = bundled_evidence_path()
     if update_bundled:
         if capability:
             print("refusing --update-bundled for a partial (capability-filtered) run", file=sys.stderr)
+            return 1
+        if not_run:
+            print(f"refusing --update-bundled: {len(not_run)} check(s) were not run; the bundled evidence must come from a complete run",
+                  file=sys.stderr)
             return 1
         bundled.parent.mkdir(parents=True, exist_ok=True)
         from aipe_magnetics_database.common.jsonio import dump
@@ -71,22 +94,21 @@ def main_cli(*, output: Path, capability: str | None = None, check_bundled: bool
             print(f"bundled evidence did not stabilise within {MAX_UPDATE_PASSES} passes", file=sys.stderr)
             return 1
         json_path, md_path = write_reports(report, output)
-        totals = report.summary.get("_totals", {})
-        failed = [r for r in report.records if r.status != "pass"]
-        status = 0 if not failed else 1
-        print(f"bundled evidence updated: {bundled} ({totals.get('pass', 0)} passed, {totals.get('fail', 0)} failed after re-run)")
-        for r in failed:
+        failed_records = [r for r in report.records if r.status == "fail"]
+        status = 0 if not failed_records else 1
+        print(f"bundled evidence updated: {bundled} ({_counts([r.status for r in report.records if r.check_id])} after re-run)")
+        for r in failed_records:
             print(f"  FAIL {r.check_id} ({r.capability})")
     if check_bundled:
         if not bundled.exists():
             print(f"bundled evidence missing: {bundled}", file=sys.stderr)
             return 1
         stored = VerificationReport.model_validate(load(bundled))
-        fresh = fingerprint(report)
+        skipped_ids = {r.id for r in report.records if r.status == "not_run"}
+        fresh = {x for x in fingerprint(report) if x[0] not in skipped_ids}
+        stored_fp = {x for x in fingerprint(stored) if x[0] not in skipped_ids}
         if capability:
-            stored_fp = {x for x in fingerprint(stored) if x[3] == capability}
-        else:
-            stored_fp = fingerprint(stored)
+            stored_fp = {x for x in stored_fp if x[3] == capability}
         if fresh != stored_fp:
             missing = sorted(stored_fp - fresh)
             extra = sorted(fresh - stored_fp)
@@ -99,5 +121,9 @@ def main_cli(*, output: Path, capability: str | None = None, check_bundled: bool
         if stored.tool_version != __version__:
             print(f"bundled evidence tool version {stored.tool_version} != {__version__}", file=sys.stderr)
             return 1
-        print("bundled evidence matches this run")
+        if skipped_ids:
+            print(f"bundled evidence matches this run for the {len(fresh)} records of the checks that ran; "
+                  f"{len(skipped_ids)} check(s) were not run and are not compared")
+        else:
+            print("bundled evidence matches this run")
     return status

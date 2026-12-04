@@ -46,7 +46,7 @@ jobs:
       - name: Unit, model, design, API, MCP, plugin and integration tests
         run: python -m pytest -q
       - name: Verification suite (evidence must match the bundled file)
-        run: python -m aipe_magnetics_design.cli.main verify --output reports/verification --check-bundled
+        run: python -m aipe_magnetics_design.cli.main verify --output reports/verification --check-bundled --require-all
       - name: DAB 10 kW transformer demonstration (offline)
         if: always()
         run: python -m aipe_magnetics_design.cli.main demo dab-10kw --output reports/demo

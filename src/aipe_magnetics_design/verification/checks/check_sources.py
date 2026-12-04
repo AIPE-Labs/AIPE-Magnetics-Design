@@ -215,7 +215,7 @@ def license_policy_enforced() -> CheckResult:
            "TableStore.write with a bare array -> InvalidInputError.")
 def unit_mapping_explicit() -> CheckResult:
     if not h5py_available():
-        return CheckResult(passed=False, notes=["h5py is not installed; the unit-mapping check needs the HDF5 table store and was NOT executed"])
+        return CheckResult.skipped("needs the hdf5 extra: pip install 'aipe-magnetics-design[hdf5]'")
     problems: list[str] = []
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)

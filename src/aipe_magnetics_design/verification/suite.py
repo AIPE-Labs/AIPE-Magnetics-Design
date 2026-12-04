@@ -55,6 +55,13 @@ class CheckResult(BaseModel):
     metrics: dict[str, Any] = Field(default_factory=dict)
     notes: list[str] = Field(default_factory=list)
     reference: SourceReference | None = None
+    not_run: str | None = Field(default=None, description="set when the check could not be executed here (an optional package is "
+                                "absent): the reason and what to install. Such a check is neither passed nor failed")
+
+    @classmethod
+    def skipped(cls, reason: str) -> "CheckResult":
+        """A check that was not executed; ``reason`` says what it needs."""
+        return cls(passed=False, not_run=reason, notes=[f"not run: {reason}"])
 
 
 @dataclass(frozen=True)
@@ -85,6 +92,8 @@ class CheckOutcome:
         if self.error is not None:
             return "fail"
         assert self.result is not None
+        if self.result.not_run:
+            return "not_run"
         return "pass" if self.result.passed else "fail"
 
     def to_record(self) -> EvidenceRecord:
@@ -177,6 +186,7 @@ def build_report(outcomes: Iterable[CheckOutcome], *, produced_at: str | None = 
         "checks": len(outcomes),
         "pass": sum(o.status == "pass" for o in outcomes),
         "fail": sum(o.status == "fail" for o in outcomes),
+        "not_run": sum(o.status == "not_run" for o in outcomes),
         "duration_s": round(sum(o.duration_s for o in outcomes), 3),
     }
     return VerificationReport(tool_version=__version__, produced_at=produced_at, records=registry.records, summary=summary)

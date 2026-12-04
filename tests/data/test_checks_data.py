@@ -56,11 +56,13 @@ def test_outcomes_become_evidence_records():
         assert record.id == f"check:{check_id}" and record.status == "pass" and record.capability == spec.capability
 
 
-def test_hdf5_check_fails_explicitly_without_h5py(monkeypatch):
+def test_hdf5_check_is_reported_as_not_run_without_h5py(monkeypatch):
+    """Never a pass without the package: the check says it was not run and what it needs."""
     monkeypatch.setattr(check_data, "h5py_available", lambda: False)
     result = check_data.hdf5_roundtrip_checksums()
     assert result.passed is False
-    assert any("h5py is not installed" in note for note in result.notes)
+    assert result.not_run and "hdf5 extra" in result.not_run
+    assert any("not run" in note for note in result.notes)
 
 
 def test_checks_are_deterministic():

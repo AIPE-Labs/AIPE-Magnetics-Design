@@ -92,3 +92,25 @@ def test_measurement_requests_claim_no_verification_level_without_evidence():
     r = api.measurement_requests(materials=["N87"], frequency={"value": 100, "unit": "kHz"}, temperature={"value": 100, "unit": "degC"})
     assert r.status == "ok", [e.message for e in r.errors]
     assert r.verification.level == "L0" and r.verification.state != "verified"
+
+
+def test_check_that_cannot_run_is_neither_passed_nor_failed(tmp_path, monkeypatch, capsys):
+    """Without the optional HDF5 package two checks are reported as not run, counted separately, and do not fail the run."""
+    from aipe_magnetics_design.verification import release
+    from aipe_magnetics_design.verification.checks import check_data, check_sources
+    from aipe_magnetics_design.verification.suite import CheckResult
+
+    skipped = CheckResult.skipped("needs something")
+    assert skipped.not_run == "needs something" and not skipped.passed
+
+    monkeypatch.setattr(check_data, "h5py_available", lambda: False)
+    monkeypatch.setattr(check_sources, "h5py_available", lambda: False)
+    assert release.main_cli(output=tmp_path, check_bundled=True) == 0
+    out = capsys.readouterr().out
+    assert "54 passed, 0 failed, 2 not run of 56 checks" in out
+    assert out.count("NOT RUN") == 2 and "needs the hdf5 extra" in out
+    assert "2 check(s) were not run and are not compared" in out and "bundled evidence matches this run\n" not in out
+    # CI and releases demand a complete run; the bundled evidence cannot be written from an incomplete one
+    assert release.main_cli(output=tmp_path, check_bundled=True, require_all=True) == 1
+    assert release.main_cli(output=tmp_path, update_bundled=True) == 1
+    assert "refusing --update-bundled" in capsys.readouterr().err

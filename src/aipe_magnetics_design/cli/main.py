@@ -172,6 +172,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("verify", help="run the verification suite and write reports"); p.add_argument("--output", type=Path, default=Path("reports/verification"))
     p.add_argument("--capability"); p.add_argument("--check-bundled", action="store_true", help="fail if the bundled evidence differs from this run")
     p.add_argument("--update-bundled", action="store_true", help="rewrite the bundled evidence file from this run (maintainers)")
+    p.add_argument("--require-all", action="store_true", help="fail when a check was not run for want of an optional package (CI, releases)")
 
     p = sub.add_parser("demo", help="executable demonstrations"); p.add_argument("name", choices=["dab-10kw"]); p.add_argument("--output", type=Path)
     p.add_argument("--temperature", "-t", default="100 degC"); p.add_argument("--json", action="store_true")
@@ -434,7 +435,8 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         return 0
     if args.command == "verify":
         from aipe_magnetics_design.verification import release as rel
-        return rel.main_cli(output=args.output, capability=args.capability, check_bundled=args.check_bundled, update_bundled=args.update_bundled)
+        return rel.main_cli(output=args.output, capability=args.capability, check_bundled=args.check_bundled, update_bundled=args.update_bundled,
+                            require_all=args.require_all)
     if args.command == "demo":
         from aipe_magnetics_design.engineering.demo_dab import run_dab_demo
         return run_dab_demo(output=args.output, temperature=_qty(args.temperature, "temperature"), as_json=args.json)

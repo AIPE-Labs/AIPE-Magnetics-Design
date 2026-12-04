@@ -14,6 +14,11 @@ function) and per operating range, at three levels:
 * Checks are plain functions registered with `@check(...)` in
   `src/aipe_magnetics_design/verification/checks/check_*.py`. Each declares its capability id, level, kind,
   method, optional operating range and reference, and returns a `CheckResult(passed, metrics, notes)`.
+* A check that cannot be executed because an optional package is absent is reported as **not run**, with what it
+  needs. It is neither passed nor failed: the output reads `54 passed, 0 failed, 2 not run of 56 checks`, the exit
+  status is 0, and `--check-bundled` compares the checks that ran and says how many were left out. Two checks need
+  the `[hdf5]` extra. `--require-all` (used by CI and for releases) turns a not-run check into a failure, and
+  `--update-bundled` refuses an incomplete run, so the bundled evidence always comes from all checks.
 * `aipe-magnetics verify --output reports/verification` runs every check and writes
   `verification-report.json` (machine-readable `EvidenceRecord`s) and `verification-report.md`.
 * The **bundled evidence file** `src/aipe_magnetics_design/verification/evidence/v0.6.0.json` is produced by

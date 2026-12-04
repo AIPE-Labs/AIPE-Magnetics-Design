@@ -7,6 +7,10 @@
 - The two AIPE dependencies are installed from PyPI (`aipe-magnetics-database`, `aipe-core`): one `pip install` of this
   package is enough, the separate install lines are gone from the README and the documents, and CI pins the PyPI
   versions 0.4.1 and 0.2.2. No behaviour changes; the bundled evidence is reproduced with these versions.
+- `verify` reports a check that cannot be executed for want of an optional package as *not run*, counted apart from
+  passed and failed (`54 passed, 0 failed, 2 not run of 56 checks` in an install without the `[hdf5]` extra) and
+  without a failing exit status; `--check-bundled` compares the checks that ran. `--require-all` (CI) keeps a
+  complete run mandatory, and `--update-bundled` refuses an incomplete one. Before, such a check counted as failed.
 
 ## 0.6.0 — 2026-12-02
 

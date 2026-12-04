@@ -130,8 +130,13 @@ def test_field_solution_chooses_the_turns_and_ranks():
     field_pass = result.data["field_pass"]
     assert field_pass["candidates_from_the_analytical_pass"] == 1 and field_pass["field_solutions"] >= len(scan)
     assert {a.id for a in result.assumptions} >= {"turn_choice", "gap_guard", "inductance_confirmed_by_field", "winding_position"}
-    assert {l.code for l in result.limitations} >= {"field_solution_limits", "unverified", "no_fringing_winding_loss"}
-    assert result.verification.level == "L0"
+    assert {l.code for l in result.limitations} >= {"field_solution_limits", "no_independent_reference", "no_fringing_winding_loss"}
+    # L1 evidence only, and the status says what that covers in the same string
+    status = result.verification
+    assert status.level == "L1" and status.state == "partially_verified"
+    assert status.statement.startswith("partially_verified (L1: software correctness only)")
+    assert "no loss, temperature or gap figure has been compared with an independent reference" in status.statement
+    assert "8 to 16 times" in next(l.statement for l in result.limitations if l.code == "no_independent_reference")
     # strand chosen against the highest significant harmonic: less winding loss in the same design
     strand = check["strand_choice"]
     assert strand["harmonic"] > 1 and strand["winding_loss_field_W"] < check["winding_loss_field_W"]

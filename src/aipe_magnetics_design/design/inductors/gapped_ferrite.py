@@ -525,8 +525,15 @@ def design_gapped_ferrite_inductor(request: Any) -> EngineeringResult:
                  "the proximity loss at harmonics where the strand is thicker than the skin depth (reported separately); the core is "
                  "linear; an ETD leg is modelled as a rectangle of the same width and area. They are an order of magnitude for the "
                  "winding loss, not a measured or 3-D value.")
-    result.limit("unverified", "Verification level L0: no independent reference. A published worked example with measured or 3-D loss, or the "
-                 "same design solved in AIPE-Field-Simulation, would be the first independent evidence.")
+    result.limit("no_independent_reference", "No loss, temperature or gap figure of this design has been compared with an independent "
+                 "reference. A published worked example with measured or 3-D loss, or the same design solved in AIPE-Field-Simulation, "
+                 "would be the first independent evidence. The only comparison made is internal: on three example designs (35 uH, "
+                 "100 kHz, litz 0.1 mm) the package's 2-D field solution gave a winding loss 8 to 16 times the analytical copper loss "
+                 "and a total loss about three times the analytical total, which is why the field figures decide the turns.")
+    from aipe_magnetics_design.engineering._verification import software_only_status
+    result.verification = software_only_status(
+        CAP_GAPPED_INDUCTOR, "The field figures that choose the turns are an order of magnitude from a 2-D planar model (analytical "
+        "copper loss was 8 to 16 times too low on the checked examples).")
     result.limit("no_proximity_effect", "Winding loss uses the skin effect of one isolated conductor per harmonic; proximity effect between "
                  "turns and layers is not modelled.")
     result.limit("loss_without_bias", "The published loss fits do not depend on DC bias; a DC flux offset is reported and not accounted for.")

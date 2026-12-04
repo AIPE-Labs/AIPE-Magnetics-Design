@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 — 2026-12-04
 
 ### Added
 
@@ -8,6 +8,13 @@
   construction and materials for a single-winding slot, further options as JSON).
 - Skill `magnetic-slot-design` in both plugins: which inputs to ask for, that the inductor construction is the
   user's choice, and which figures of the result to report with which reservation.
+
+- Evidence records for `design_magnetic_slot` and the two inductor designs, level L1 only (software correctness:
+  the slot entry equals the direct transformer design, the stress record cannot be overridden, invalid input is
+  rejected, equal input gives equal output). Their results read `L1 partially_verified (L1: software correctness
+  only)` with, in the same statement, that no loss, temperature or gap figure has been compared with an independent
+  reference, and a limitation `no_independent_reference` next to it. No L2 record is registered for the inductor
+  designs: it would print "verified" on loss figures that have no reference. 60 checks (56 before).
 
 ### Changed
 

@@ -51,8 +51,10 @@ every operating point.
 
 ## 4. Communicate honestly
 
-- These designs report verification level L0: nothing was compared with a measurement, a 3-D solution or a
-  published worked example. Say so; do not present a design as validated.
+- The inductor designs report `L1 partially_verified (L1: software correctness only)`. That means the code was
+  checked (dispatch, rejection of invalid input, determinism), not the physics: nothing was compared with a
+  measurement, a 3-D solution or a published worked example. Quote the status with its scope; never shorten it to
+  "partially verified", and do not present a design as validated.
 - If the status is `rejected`, give the reason verbatim (for example a design that passes analytically but
   exceeds the temperature limit with the field loss) and propose concrete next steps: a larger core, more
   distance between winding and gap (`winding_to_leg_spacing`), a finer strand, another construction. Do not relax

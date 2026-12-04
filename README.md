@@ -19,11 +19,9 @@ AIPE-Magnetics-Design (models, design, verification, API/CLI/MCP)  -->  AIPE-Mag
 
 ## Installation
 
-Python 3.10 or newer. Install the Database and AIPE-Core first; they are not on PyPI yet. Then install Design:
+Python 3.10 or newer. One command; the two AIPE dependencies (`aipe-magnetics-database`, `aipe-core`) come from PyPI:
 
 ```sh
-pip install "aipe-magnetics-database @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Database.git@v0.4.0"
-pip install "aipe-core[validation] @ git+https://github.com/AIPE-Labs/AIPE-Core.git@v0.2.1"
 pip install "aipe-magnetics-design[mcp] @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Design.git@v0.6.0"
 # or, from a checkout: pip install -r requirements.txt
 ```

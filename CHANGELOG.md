@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The two AIPE dependencies are installed from PyPI (`aipe-magnetics-database`, `aipe-core`): one `pip install` of this
+  package is enough, the separate install lines are gone from the README and the documents, and CI pins the PyPI
+  versions 0.4.1 and 0.2.2. No behaviour changes; the bundled evidence is reproduced with these versions.
+
 ## 0.6.0 — 2026-12-02
 
 ### Added

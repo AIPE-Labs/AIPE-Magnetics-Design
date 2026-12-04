@@ -526,7 +526,7 @@ def design_gapped_ferrite_inductor(request: Any) -> EngineeringResult:
                  "linear; an ETD leg is modelled as a rectangle of the same width and area. They are an order of magnitude for the "
                  "winding loss, not a measured or 3-D value.")
     result.limit("unverified", "Verification level L0: no independent reference. A published worked example with measured or 3-D loss, or the "
-                 "same design solved in AIPE-Field-Simulation, would be the step to L1.")
+                 "same design solved in AIPE-Field-Simulation, would be the first independent evidence.")
     result.limit("no_proximity_effect", "Winding loss uses the skin effect of one isolated conductor per harmonic; proximity effect between "
                  "turns and layers is not modelled.")
     result.limit("loss_without_bias", "The published loss fits do not depend on DC bias; a DC flux offset is reported and not accounted for.")

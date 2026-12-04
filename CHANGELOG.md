@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- CLI command `aipe-magnetics-design design slot` for `design_magnetic_slot` (stress record or set, slot id,
+  construction and materials for a single-winding slot, further options as JSON).
+- Skill `magnetic-slot-design` in both plugins: which inputs to ask for, that the inductor construction is the
+  user's choice, and which figures of the result to report with which reservation.
+
 ### Changed
 
 - The two AIPE dependencies are installed from PyPI (`aipe-magnetics-database`, `aipe-core`): one `pip install` of this

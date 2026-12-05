@@ -1,6 +1,6 @@
 # Designing the magnetic component of a slot
 
-`api.design_magnetic_slot` (MCP tool `design_magnetic_slot`) is the one entry for "design the magnetic component
+`api.design_magnetic_slot` (MCP tool `design_magnetic_slot`, CLI `aipe-magnetics-design design slot`) is the one entry for "design the magnetic component
 this converter needs here". Its input is an AIPE-Core Component Stress record, or a Component Stress Set, and the
 id of one magnetic slot. Frequency, winding currents, flux linkage, turns ratio and slot inductance are taken from
 the record as given; they cannot be overridden in the request.
@@ -63,4 +63,5 @@ The transformer's core loss is the same at both points (same voltages), only the
   are far too small. A cut core or block core is not a construction of this entry.
 - Sampled files (HDF5, CSV, JSON) and the SPS model are not inputs of this entry; they remain inputs of
   `design_transformer_from_waveforms`.
-- There is no CLI command for this entry yet.
+- Sampled files and converter parameters cannot be given on the command line either; `design slot` reads a stress
+  record or set only.

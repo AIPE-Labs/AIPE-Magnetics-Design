@@ -23,6 +23,27 @@ def capability_status(registry: Any | None, capability: str, **conditions: Any) 
     return registry.status_for(capability, **conditions)
 
 
+#: Scope printed inside the verification statement of capabilities that have software-correctness evidence only.
+SOFTWARE_ONLY_SCOPE = ("L1 covers software correctness only (dispatch, rejection of invalid input, determinism); no loss, "
+                       "temperature or gap figure has been compared with an independent reference")
+
+
+def software_only_status(capability: str, detail: str = "") -> VerificationStatus:
+    """Status of a capability whose evidence is L1 only, with the scope of that evidence inside the statement.
+
+    ``partially_verified`` on its own could be read as "the physics is partly confirmed". The statement therefore
+    begins with what the level covers and what it does not; ``detail`` adds capability-specific figures.
+    """
+    base = capability_status(None, capability)
+    if base.level != "L1" or base.state != "partially_verified":
+        return base                                   # no evidence, failing evidence or a higher level: say what the registry says
+    statement = f"partially_verified (L1: software correctness only). {SOFTWARE_ONLY_SCOPE}."
+    if detail:
+        statement += " " + detail
+    return VerificationStatus(level=base.level, state=base.state, in_verified_range=base.in_verified_range,
+                              evidence_refs=list(base.evidence_refs), statement=statement)
+
+
 def combine(design: VerificationStatus, model: VerificationStatus | None, *, design_label: str, model_label: str) -> VerificationStatus:
     """Weakest-link combination of two verification statuses with a statement naming both parts."""
     if model is None:

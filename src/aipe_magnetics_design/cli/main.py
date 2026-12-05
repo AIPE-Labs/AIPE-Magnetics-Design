@@ -49,6 +49,54 @@ def _emit(result: EngineeringResult, args: argparse.Namespace) -> int:
     return 0 if result.status == "ok" else 2
 
 
+def _slot(args: argparse.Namespace) -> int:
+    """``design slot``: one slot of a Component Stress record; the slot decides between transformer and inductor."""
+    import aipe_magnetics_design.api as api
+
+    try:
+        extra = json.loads(args.options) if args.options else {}
+    except json.JSONDecodeError as error:
+        raise SystemExit(f"--options is not valid JSON: {error}") from None
+    if not isinstance(extra, dict):
+        raise SystemExit("--options must be a JSON object")
+    stress: dict[str, Any] = {"kind": "component_stress_set" if args.stress_set else "component_stress", "path": args.stress}
+    if args.slot:
+        stress["slot"] = args.slot
+    payload: dict[str, Any] = {"stress": stress}
+    if args.construction:
+        inductor: dict[str, Any] = {"construction": args.construction, **extra}
+        if args.construction == "ring_core_powder":
+            if len(args.material) != 1:
+                raise SystemExit("ring_core_powder is designed in one material: give exactly one --material")
+            inductor["material"] = args.material[0]
+        else:
+            if not args.material:
+                raise SystemExit("gapped_ferrite needs at least one --material")
+            inductor["materials"] = list(args.material)
+            if args.no_field_check:
+                inductor["field_check"] = False
+        if args.core:
+            inductor["cores"] = list(args.core)
+        payload["inductor"] = inductor
+    else:
+        transformer: dict[str, Any] = dict(extra)
+        if args.material:
+            transformer["materials"] = list(args.material)
+        if args.core:
+            transformer["cores"] = list(args.core)
+        if transformer:
+            payload["transformer"] = transformer
+    created_at = args.created_at
+    if args.state_output and created_at is None:
+        from datetime import datetime, timezone
+        created_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    result = api.design_magnetic_slot(payload, created_at=created_at, export_state=bool(args.state_output))
+    if args.state_output and result.status == "ok" and result.data.get("engineering_state") is not None:
+        _write_json(args.state_output, result.data["engineering_state"], args.overwrite)
+        print(f"wrote {args.state_output}")
+    return _emit(result, args)
+
+
 def _parameters(items: list[str]) -> dict[str, float] | None:
     """Parse repeated ``--param NAME=VALUE`` options with explicit errors."""
     params: dict[str, float] = {}
@@ -148,6 +196,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--sps-phase-shift", help="e.g. '22.5 deg'"); p.add_argument("--sps-series-inductance", help="e.g. '35 uH'")
     p.add_argument("--state-output", type=Path, help="write the AIPE-Core Engineering State of the selected design to this file")
     p.add_argument("--created-at", help="RFC 3339 timestamp recorded in the result and the state (default: now, UTC)")
+    p.add_argument("--overwrite", action="store_true"); _add_json_flag(p)
+
+    p = d.add_parser("slot", help="design the magnetic component of one slot of an AIPE-Core Component Stress record or stress set")
+    p.add_argument("--stress", required=True, help="Component Stress JSON file, or a Component Stress Set file with --stress-set")
+    p.add_argument("--stress-set", action="store_true", help="--stress is a Component Stress Set (several operating points)")
+    p.add_argument("--slot", help="id of the magnetic slot (default: the only magnetic slot of the record)")
+    p.add_argument("--construction", choices=["gapped_ferrite", "ring_core_powder"],
+                   help="single-winding slot: the inductor construction (required for such a slot; it is not chosen for you)")
+    p.add_argument("--material", action="append", default=[], metavar="NAME",
+                   help="material of the design view (repeatable). gapped_ferrite: one or more ferrites; ring_core_powder: exactly one "
+                        "powder material; two-winding slot: optional list for the transformer search")
+    p.add_argument("--core", action="append", default=[], metavar="NAME", help="core shape id or name (repeatable; default: every shape)")
+    p.add_argument("--no-field-check", action="store_true", help="gapped_ferrite: skip the 2-D field pass (turns then rest on the analytical loss)")
+    p.add_argument("--options", metavar="JSON", help="further options of the design that runs, as a JSON object (fields of "
+                   "WaveformInformedTransformerRequest, GappedFerriteInductorRequest or RingCoreInductorRequest)")
+    p.add_argument("--state-output", type=Path, help="two-winding slot: write the AIPE-Core Engineering State of the selected design here")
+    p.add_argument("--created-at", help="RFC 3339 timestamp recorded with --state-output (default: now, UTC)")
     p.add_argument("--overwrite", action="store_true"); _add_json_flag(p)
 
     p = sub.add_parser("measurement-requests", help="magnetic-material measurement requests for an excitation (structured JSON)")
@@ -397,6 +462,8 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         return _emit(api.design_transformer(payload), args)
     if args.command == "design" and args.action == "waveform-transformer":
         return _waveform_transformer(args)
+    if args.command == "design" and args.action == "slot":
+        return _slot(args)
     if args.command == "measurement-requests":
         payload = {"frequency": _qty(args.frequency, "frequency"), "excitation": args.excitation, "harmonics": args.harmonics}
         if args.material:

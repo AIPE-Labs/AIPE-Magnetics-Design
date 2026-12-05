@@ -424,6 +424,11 @@ def design_ring_core_inductor(request: Any) -> EngineeringResult:
     result.limit("single_material", "Candidates are ranked within one material. Materials are not ranked against each other: the units of the "
                  "manufacturer loss fits are not confirmed against a manufacturer document.")
 
+    from aipe_magnetics_design.engineering._verification import software_only_status
+    result.verification = software_only_status(CAP_RING_INDUCTOR, "The loss comes from a manufacturer curve fit whose units are not "
+                                               "confirmed against a manufacturer document; the design has no field check.")
+    result.limit("no_independent_reference", "No loss, temperature or inductance figure of this design has been compared with an "
+                 "independent reference (measurement, field solution or published worked example).")
     if not feasible:
         reasons = sorted({r for c in rejected for r in c["reasons"]} | {n["reason"] for n in not_evaluated})
         result.status = "rejected"

@@ -24,6 +24,16 @@ Implemented shapes (:data:`IMPLEMENTED_FAMILIES`):
 ``t`` - a toroid of rectangular cross-section (A outer diameter, B inner diameter, C height), closed form of
     IEC 60205 for ring cores.
 
+``er``, ``eq`` - pairs of ER and EQ cores: the ``etd`` sections (round centre leg, outer legs between the circle of
+    diameter E and the outer face). Not checked against any datasheet: the Database holds none for these families.
+``pm`` - a pair of PM (pot-like) cores: A outer diameter, B half height, D half window height, E window diameter,
+    F centre-post diameter, G slot width, H centre hole, b and t the wire slot, and the angle ``alpha`` (degrees).
+    Sections and corner terms follow the OpenMagnetics MKF reference implementation of IEC 60205
+    (:data:`PM_PQ_FORM_BASIS`). Checked on one core (PM 87/70): Ae -0.2 %, minimum area +0.9 %, **le and Ve +10 %**.
+``pq`` - a pair of PQ cores (A, B, C, D, E, F, G), same basis. The reference needs two further dimensions (J, L) that
+    neither MAS nor the Database stores for these shapes and replaces them by proportions "derived from PQ
+    drawings"; that approximation is taken over and stated. Not checked against any datasheet.
+
 What the formulas ignore: corner radii, chamfers, the ground centre-leg relief and clip slots. Real cores therefore
 have a slightly smaller area than computed; :func:`aipe_magnetics_design.data_access.derived_core` reports the
 difference to the datasheet for the cores where a datasheet exists.
@@ -43,11 +53,20 @@ from typing import Any, Callable, Mapping
 from aipe_magnetics_database.common.errors import DataNotFoundError, InvalidInputError
 
 METHOD = "IEC 60205 section method (sharp corners; radii, chamfers and slots ignored)"
-IMPLEMENTED_FAMILIES = ("e", "etd", "u", "t")
+IMPLEMENTED_FAMILIES = ("e", "etd", "er", "eq", "u", "t", "pm", "pq")
+#: Where the section forms of PM and PQ cores come from.
+PM_PQ_FORM_BASIS = ("section and corner terms from the OpenMagnetics MKF reference implementation of IEC 60205 "
+                    "(src/constructive_models/CorePiece.cpp, CorePiecePm / CorePiecePq, read 2026-12-05)")
+PQ_APPROXIMATION = ("the reference needs the dimensions J and L, which are not stored for PQ shapes; it uses J = F / 2 and "
+                    "L = F + (C - F) / 3, proportions it describes as derived from PQ drawings")
 TOLERANCE_RULES = ("midpoint", "minimum", "maximum")
 E_LETTERS = ("A", "B", "C", "D", "E", "F")
 T_LETTERS = ("A", "B", "C")
 U_LETTERS = ("A", "B", "C", "D", "E")
+PM_LETTERS = ("A", "B", "D", "E", "F", "G", "H", "b", "t")
+PQ_LETTERS = ("A", "B", "C", "D", "E", "F", "G")
+#: Angle of a PM core when the record states none (the reference uses 120 degrees for subtype 1 and 90 otherwise).
+PM_ALPHA_DEFAULT_DEG = 90.0
 
 
 @dataclass(frozen=True)
@@ -127,6 +146,102 @@ def etd_core(dimensions: Mapping[str, float]) -> EffectiveParameters:
     return _from_sections(sections, "etd")
 
 
+def er_core(dimensions: Mapping[str, float]) -> EffectiveParameters:
+    """Pair of ER cores: the ETD sections (round centre leg F, outer legs outside the circle of diameter E)."""
+    result = etd_core(dimensions)
+    return EffectiveParameters(**{**result.__dict__, "family": "er"})
+
+
+def eq_core(dimensions: Mapping[str, float]) -> EffectiveParameters:
+    """Pair of EQ cores: the ETD sections (the reference implementation treats EQ as ETD; the letter G is not used)."""
+    result = etd_core(dimensions)
+    return EffectiveParameters(**{**result.__dict__, "family": "eq"})
+
+
+def _from_constants(c1: float, c2: float, areas: list[float], family: str) -> EffectiveParameters:
+    if not (c1 > 0 and c2 > 0 and all(a > 0 and math.isfinite(a) for a in areas) and math.isfinite(c1) and math.isfinite(c2)):
+        raise InvalidInputError(f"{family} core dimensions give no physical magnetic path (C1 {c1}, C2 {c2}, areas {areas})")
+    return EffectiveParameters(effective_length=c1 ** 2 / c2, effective_area=c1 / c2, effective_volume=c1 ** 3 / c2 ** 2,
+                               minimum_area=min(areas), c1=c1, c2=c2, family=family, method=METHOD + "; " + PM_PQ_FORM_BASIS)
+
+
+def pm_core(dimensions: Mapping[str, float]) -> EffectiveParameters:
+    """Pair of PM cores. Lengths in metres; ``alpha_deg`` in degrees (default :data:`PM_ALPHA_DEFAULT_DEG`).
+
+    A outer diameter, B half height, D half window height, E window (inner) diameter of the outer wall, F centre-post
+    diameter, G width of the slot between the wall segments, H centre hole diameter, b and t width and depth of the
+    wire slot in the wall. The sums are those of the reference for the pair of halves.
+    """
+    try:
+        d1, half_b, half_d, d2, d3, f, d4, b, t = (float(dimensions[k]) for k in PM_LETTERS)
+    except KeyError as error:
+        raise DataNotFoundError(f"PM-core dimension {error.args[0]} is missing; {', '.join(PM_LETTERS)} are required") from None
+    gamma = math.radians(float(dimensions.get("alpha_deg", PM_ALPHA_DEFAULT_DEG)))
+    if not (d1 > d2 > d3 > d4 >= 0 and half_b > half_d > 0 and 0 < f < d2 and b >= 0 and t >= 0 and 0 < gamma < math.pi):
+        raise InvalidInputError(f"PM-core dimensions are inconsistent: {dict(dimensions)}")
+    h1, h2 = 2.0 * half_b, 2.0 * half_d
+    alpha = 0.5 * math.pi
+    beta = alpha - math.asin(f / d2)
+    l_min = 0.5 * (d2 - d3)
+    l_max = math.sqrt(0.25 * (d2 ** 2 + d3 ** 2) - 0.5 * d2 * d3 * math.cos(alpha - beta))
+    g = (l_min + l_max) / (2.0 * l_min)
+    a7 = beta / 8.0 * d2 ** 2 + f ** 2 * math.tan(beta) / 8.0 - f ** 2 * math.tan(alpha - 0.5 * gamma) / 8.0 - math.pi / 16.0 * d3 ** 2
+    a8 = alpha / 8.0 * (d2 ** 2 - d3 ** 2)
+    share = a7 / a8                                             # part of the plate that carries flux
+    a1 = beta / 2.0 * (d1 ** 2 - d2 ** 2) - 2.0 * b * t          # wall segments
+    a3 = math.pi / 4.0 * (d3 ** 2 - d4 ** 2)                    # centre post
+    l4 = math.pi / 8.0 * (h1 - h2 + d1 - d2)
+    a4 = 0.5 * (a1 + 2.0 * beta * d2 * (h1 - h2))
+    l5 = math.pi / 4.0 * (d3 + h1 - h2 - math.sqrt(0.5 * (d3 ** 2 + d4 ** 2)))
+    a5 = math.pi / 8.0 * (d3 ** 2 - d4 ** 2) + alpha * d3 * (h1 - h2)
+    plate = share * math.pi * (h1 - h2) / 2.0
+    if not plate > 0:
+        raise InvalidInputError(f"PM-core dimensions leave no plate cross-section: {dict(dimensions)}")
+    c1 = h2 / a1 + math.log(d2 / d3) * g / plate + h2 / a3 + l4 / a4 + l5 / a5
+    c2 = h2 / a1 ** 2 + (1.0 / d3 - 1.0 / d2) * g / plate ** 2 + h2 / a3 ** 2 + l4 / a4 ** 2 + l5 / a5 ** 2
+    return _from_constants(c1, c2, [a1, a3, a4, a5], "pm")
+
+
+def pq_core(dimensions: Mapping[str, float]) -> EffectiveParameters:
+    """Pair of PQ cores; A, B, C, D, E, F, G in metres (B and D per half). J and L follow :data:`PQ_APPROXIMATION` unless given."""
+    try:
+        a, half_b, c, half_d, e, f, g_dim = (float(dimensions[k]) for k in PQ_LETTERS)
+    except KeyError as error:
+        raise DataNotFoundError(f"PQ-core dimension {error.args[0]} is missing; {', '.join(PQ_LETTERS)} are required") from None
+    if not (a > e > f > 0 and half_b > half_d > 0 and c > 0 and 0 < g_dim < e):
+        raise InvalidInputError(f"PQ-core dimensions are inconsistent: {dict(dimensions)}")
+    j = float(dimensions.get("J") or 0.5 * f)
+    length_l = float(dimensions.get("L") or f + (c - f) / 3.0)
+    plate = half_b - half_d
+    beta = math.acos(g_dim / e)
+    alpha = math.atan(length_l / j)
+    i = e * math.sin(beta)
+    a7 = (beta * e ** 2 - alpha * f ** 2 + g_dim * length_l - j * i) / 8.0
+    a8 = math.pi / 16.0 * (e ** 2 - f ** 2)
+    a9 = 2.0 * alpha * f * plate
+    a10 = 2.0 * beta * e * plate
+    l_min = 0.5 * (e - f)
+    l_max = 0.5 * math.sqrt(e ** 2 + f ** 2 - 2.0 * e * f * math.cos(alpha - beta))
+    factor = (l_min + l_max) / (2.0 * l_min)
+    share = a7 / a8
+    l1 = 2.0 * half_d
+    a1 = c * (a - g_dim) - beta * e ** 2 / 2.0 + 0.5 * g_dim * i               # outer legs
+    a2 = math.pi * share * e * f * plate / (e - f) * math.log(e / f)            # plates
+    l2 = factor * e * f / (e - f) * math.log(e / f) ** 2
+    l3 = 2.0 * half_d
+    a3 = math.pi / 4.0 * f ** 2                                                 # centre post
+    l4 = math.pi / 4.0 * (plate + 0.5 * a - 0.5 * e)
+    a4 = 0.5 * (a1 + a10)
+    l5 = math.pi / 4.0 * (plate + (1.0 - 1.0 / math.sqrt(2.0)) * f)
+    a5 = 0.5 * (a3 + a9)
+    pairs = [(l1, a1), (l2, a2), (l3, a3), (l4, a4), (l5, a5)]
+    if any(not (length > 0 and area > 0) for length, area in pairs):
+        raise InvalidInputError(f"PQ-core dimensions give a non-physical section: {dict(dimensions)}")
+    c1 = sum(length / area for length, area in pairs)
+    c2 = sum(length / area ** 2 for length, area in pairs)
+    return _from_constants(c1, c2, [a1, a3, a2, a4, a5], "pq")
+
+
 def u_core(dimensions: Mapping[str, float]) -> EffectiveParameters:
     """Pair of U cores; A width, B height of one U, C depth, D window height of one U, E window width (m)."""
     try:
@@ -161,7 +276,8 @@ def toroid(dimensions: Mapping[str, float]) -> EffectiveParameters:
 
 
 _CALCULATORS: dict[str, tuple[Callable[[Mapping[str, float]], EffectiveParameters], tuple[str, ...]]] = {
-    "e": (e_core, E_LETTERS), "etd": (etd_core, E_LETTERS), "u": (u_core, U_LETTERS), "t": (toroid, T_LETTERS)}
+    "e": (e_core, E_LETTERS), "etd": (etd_core, E_LETTERS), "er": (er_core, E_LETTERS), "eq": (eq_core, E_LETTERS),
+    "u": (u_core, U_LETTERS), "t": (toroid, T_LETTERS), "pm": (pm_core, PM_LETTERS), "pq": (pq_core, PQ_LETTERS)}
 
 
 def required_letters(family: str) -> tuple[str, ...]:
@@ -240,5 +356,6 @@ def tolerance_span(family: str, values: Mapping[str, float], tolerance_range: Ma
             "relative_to_rule": {q: {"min": lows[q] / centre[q] - 1.0, "max": highs[q] / centre[q] - 1.0} for q in lows}}
 
 
-__all__ = ["E_LETTERS", "EffectiveParameters", "IMPLEMENTED_FAMILIES", "METHOD", "TOLERANCE_RULES", "T_LETTERS", "U_LETTERS", "e_core", "etd_core",
-           "effective_parameters", "required_letters", "resolve_dimensions", "tolerance_span", "toroid", "u_core"]
+__all__ = ["E_LETTERS", "EffectiveParameters", "IMPLEMENTED_FAMILIES", "METHOD", "PM_ALPHA_DEFAULT_DEG", "PM_LETTERS", "PM_PQ_FORM_BASIS",
+           "PQ_APPROXIMATION", "PQ_LETTERS", "TOLERANCE_RULES", "T_LETTERS", "U_LETTERS", "e_core", "eq_core", "er_core", "etd_core",
+           "effective_parameters", "pm_core", "pq_core", "required_letters", "resolve_dimensions", "tolerance_span", "toroid", "u_core"]

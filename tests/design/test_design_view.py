@@ -181,3 +181,26 @@ def test_screening_band_is_checked_in_the_run_and_widened_when_it_does_not_hold(
     assert after["pairs_kept"] > within_narrow and any(w.code == "screening_band_widened" for w in narrow.warnings)
     assert f"the best {after['pairs_kept']} were evaluated" in next(a.statement for a in narrow.assumptions if a.id == "screening")
     assert [c["id"] for c in narrow.data["candidates"][:3]] == [c["id"] for c in normal.data["candidates"][:3]]
+
+
+def test_pm_angle_is_passed_in_degrees_and_new_families_are_computed():
+    """PM: the stored angle (degrees) reaches the formula unscaled; G is used at its only published bound. PQ / ER / EQ compute."""
+    pm = next(i for i in dv.view_shape_ids("pm") if dv.derived_core(i)[0].name == "PM 87/70")
+    core, derivation = dv.derived_core(pm)
+    assert derivation["dimensions_m"]["alpha_deg"] == 90.0 and derivation["dimension_basis"]["alpha_deg"] == "stored angle (degrees)"
+    assert "only the minimum is published" in derivation["dimension_basis"]["G"]
+    assert core.effective_area == pytest.approx(910e-6, rel=0.01)                  # datasheet of the curated PM 87/70
+    assert "le +9.9 %" in derivation["validation"]
+    other = next(i for i in dv.view_shape_ids("pm") if dv.derived_core(i)[0].name == "PM 62/49")
+    assert dv.derived_core(other)[1]["dimensions_m"]["alpha_deg"] == 120.0
+    for family, minimum in (("pq", 30), ("er", 20), ("eq", 40)):
+        computed = 0
+        for shape in dv.view_shape_ids(family):
+            try:
+                core, derivation = dv.derived_core(shape)
+            except Exception:  # noqa: BLE001 - a shape without the needed letters is reported by the caller, counted here
+                continue
+            computed += 1
+            assert core.effective_area > 0 and "not checked against any datasheet" in derivation["validation"]
+            assert core.bobbin_window_area is None                                  # computed, not designed: no winding layout
+        assert computed >= minimum

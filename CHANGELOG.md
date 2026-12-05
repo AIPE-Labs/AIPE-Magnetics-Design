@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Effective parameters from dimensions for PM, PQ, ER and EQ cores (computed, not designed: no winding layout).
+  PM and PQ follow the OpenMagnetics MKF implementation of IEC 60205; ER and EQ use the ETD sections. Checked
+  against a datasheet on one core only, PM 87/70: Ae -0.2 %, but le +9.9 % and Ve +9.5 %, stated with every
+  derived PM core. PQ uses the reference's proportions for two dimensions that are not stored. The PM angle is
+  read in degrees from the Database (0.4.1 and later) and is never scaled.
+
 ## 0.6.1 — 2026-12-04
 
 ### Added

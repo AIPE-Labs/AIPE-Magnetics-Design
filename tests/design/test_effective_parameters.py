@@ -72,8 +72,8 @@ def test_one_sided_tolerances_use_the_only_published_bound_and_give_no_span():
 
 
 def test_unknown_families_missing_letters_and_inconsistent_cores_are_refused():
-    with pytest.raises(DataNotFoundError, match="not implemented for core family 'pm'"):
-        ef.effective_parameters("pm", {})
+    with pytest.raises(DataNotFoundError, match="not implemented for core family 'rm'"):
+        ef.effective_parameters("rm", {})
     with pytest.raises(DataNotFoundError, match="dimension F"):
         ef.e_core({"A": 0.065, "B": 0.0325, "C": 0.027, "D": 0.0226, "E": 0.045})
     with pytest.raises(InvalidInputError, match="inconsistent"):
@@ -82,3 +82,66 @@ def test_unknown_families_missing_letters_and_inconsistent_cores_are_refused():
         ef.resolve_dimensions(("A",), {}, {"A": {}})
     with pytest.raises(InvalidInputError, match="tolerance rule"):
         ef.resolve_dimensions(("A",), {"A": 0.01}, {}, rule="guess")
+
+
+# ---- PM, PQ, ER, EQ ---------------------------------------------------------------------------------------------
+import math as _math  # noqa: E402
+
+from aipe_magnetics_design.geometry import effective as _ef  # noqa: E402
+
+# PM 87/70: midpoints of the stored tolerance ranges (mm); G is published as a minimum only
+PM_87_70 = {"A": 85.5e-3, "B": 34.8e-3, "D": 24.2e-3, "E": 68.15e-3, "F": 31.2e-3, "G": 40.0e-3, "H": 8.65e-3, "b": 5.0e-3, "t": 3.7e-3,
+            "alpha_deg": 90.0}
+
+
+def test_pm_core_against_the_only_stored_datasheet():
+    """TDK PM 87/70: Ae 910 mm2, le 146 mm, Ve 133 cm3, Amin 700 mm2. The area agrees; the length does not, and that is pinned."""
+    r = _ef.pm_core(PM_87_70)
+    assert r.effective_area == pytest.approx(910e-6, rel=0.01)
+    assert r.minimum_area == pytest.approx(700e-6, rel=0.02)
+    assert r.effective_length / 146e-3 - 1.0 == pytest.approx(0.099, abs=0.01)        # +10 %: a known, stated deviation
+    assert r.effective_volume / 133e-6 - 1.0 == pytest.approx(0.095, abs=0.01)
+    assert r.effective_volume == pytest.approx(r.effective_length * r.effective_area)
+    assert "OpenMagnetics MKF" in r.method
+
+
+def test_pm_sections_written_out():
+    d = PM_87_70
+    beta = _math.pi / 2 - _math.asin(d["G"] / d["E"])
+    walls = beta / 2 * (d["A"] ** 2 - d["E"] ** 2) - 2 * d["b"] * d["t"]
+    post = _math.pi / 4 * (d["F"] ** 2 - d["H"] ** 2)
+    r = _ef.pm_core(d)
+    assert r.minimum_area == pytest.approx(min(walls, post))
+    assert post < walls                                              # the centre post with its hole is the smallest section
+    # a wider angle of the plate cut-out leaves less plate: longer effective path
+    assert _ef.pm_core({**d, "alpha_deg": 120.0}).c1 < r.c1
+    with pytest.raises(InvalidInputError):
+        _ef.pm_core({**d, "F": 70e-3})
+    with pytest.raises(DataNotFoundError):
+        _ef.pm_core({k: v for k, v in d.items() if k != "H"})
+
+
+PQ_20_16 = {"A": 20.5e-3, "B": 8.1e-3, "C": 14.0e-3, "D": 5.15e-3, "E": 18.0e-3, "F": 8.8e-3, "G": 12.0e-3}
+
+
+def test_pq_core_sections_and_the_stated_approximation():
+    r = _ef.pq_core(PQ_20_16)
+    post = _math.pi / 4 * PQ_20_16["F"] ** 2
+    assert r.minimum_area <= post + 1e-12 and r.effective_area == pytest.approx(post, rel=0.15)
+    assert 2 * 2 * PQ_20_16["D"] < r.effective_length < 4 * (PQ_20_16["B"] + PQ_20_16["A"] / 2)
+    # J and L are not stored: the proportions of the reference are used unless they are given
+    explicit = _ef.pq_core({**PQ_20_16, "J": PQ_20_16["F"] / 2, "L": PQ_20_16["F"] + (PQ_20_16["C"] - PQ_20_16["F"]) / 3})
+    assert explicit.c1 == pytest.approx(r.c1) and explicit.c2 == pytest.approx(r.c2)
+    assert _ef.pq_core({**PQ_20_16, "L": 12.0e-3}).c1 != pytest.approx(r.c1)
+    assert "J = F / 2" in _ef.PQ_APPROXIMATION
+    with pytest.raises(InvalidInputError):
+        _ef.pq_core({**PQ_20_16, "G": 19.0e-3})
+
+
+def test_er_and_eq_use_the_etd_sections():
+    dims = {"A": 59.8e-3, "B": 31.0e-3, "C": 22.1e-3, "D": 22.5e-3, "E": 44.7e-3, "F": 21.65e-3}
+    etd = _ef.etd_core(dims)
+    for family in ("er", "eq"):
+        r = _ef.effective_parameters(family, dims)
+        assert r.family == family and r.c1 == etd.c1 and r.c2 == etd.c2
+    assert set(_ef.IMPLEMENTED_FAMILIES) == {"e", "etd", "er", "eq", "u", "t", "pm", "pq"}

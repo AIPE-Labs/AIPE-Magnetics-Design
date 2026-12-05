@@ -138,6 +138,7 @@ used for this check):
 | E 70/33/32 | five tolerance ranges, midpoint | +0.6 % | 0.0 % | +0.4 % | -4.7 % .. +4.7 % |
 | ETD 59/31/22 | six tolerance ranges, midpoint | +1.7 % | 0.0 % | +1.6 % | -11.0 % .. +10.2 % |
 | U 93/76/30 (pair UU 93/152/30) | four nominal; window width has a minimum only, which is used | -0.9 % | +2.8 % | +2.1 % | none (no two-sided range) |
+| PM 87/70 | eight tolerance ranges, midpoint; slot width G has a minimum only, which is used; alpha 90 degrees | **+9.9 %** | -0.2 % | **+9.5 %** | -5.3 % .. +5.3 % |
 
 The ring-core formula reproduces the Princeton MagNet N87 toroid (Ae 82.6 mm2, le 82.06 mm).
 
@@ -150,7 +151,18 @@ What remains unvalidated:
 - A dimension published with one bound only (for example the window width of U cores: minimum only) is taken at
   that bound. For a window minimum this is the maximum-ferrite case: Ae errs high, which is the unsafe side for
   saturation, and no tolerance span can be stated. The result says which letters were treated this way.
-- PM (one of the five datasheet cores), EQ, PQ, RM, EFD and the planar families are not implemented.
+- PM, PQ, ER and EQ shapes are computed (5, 36 of 38, 21 and 48 shapes) and **not designed**: there is no winding
+  layout or coil former for them, so no search offers them.
+  - PM: section terms from the OpenMagnetics MKF implementation of IEC 60205. On PM 87/70, the only core of these
+    families with stored datasheet values, Ae is -0.2 % and the minimum area +0.9 %, **but le is +9.9 % and Ve
+    +9.5 %**. The cause is not found. Flux density from Ae is therefore usable, core volume and magnetising
+    inductance are off by about 10 %. The stored angle `alpha` is in degrees and is passed on as it is; the slot
+    width G is published as a minimum only and used at that bound.
+  - PQ: same source. The reference needs two dimensions (J, L) that are not stored and replaces them by
+    proportions it describes as derived from PQ drawings; that approximation is taken over. Two shapes lack G and
+    are not computed. Not checked against any datasheet.
+  - ER, EQ: the ETD sections (the reference treats them so). Not checked against any datasheet.
+- RM, EP, P, EFD, EC and the planar families are not implemented.
 - E and ETD cores are designed (ETD on the generic layer stack with an assumed round former: usable window
   391 mm2 against 366 mm2 and mean turn 107.7 mm against 106.1 mm on the TDK coil former of ETD 59/31/22).
   U and ring cores are computed but not designed: there is no winding layout for them yet.

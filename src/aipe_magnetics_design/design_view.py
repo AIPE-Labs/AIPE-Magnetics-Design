@@ -42,7 +42,13 @@ VALIDATION = {
     "etd": "checked against the datasheet only for ETD 59/31/22 (Ae 0.0 %, le +1.7 %, Ve +1.6 %); other shapes are unvalidated",
     "u": "checked against the datasheet only for U 93/76/30 (pair UU 93/152/30: le -0.9 %, Ae +2.8 %, Ve +2.1 %, with the window width "
          "at its only published bound); other shapes are unvalidated",
-    "t": "closed form for a rectangular ring, reproduces one published ring core; coating and edge radii ignored"}
+    "t": "closed form for a rectangular ring, reproduces one published ring core; coating and edge radii ignored",
+    "er": "the ETD sections; not checked against any datasheet (the Database holds none for ER cores)",
+    "eq": "the ETD sections; not checked against any datasheet (the Database holds none for EQ cores)",
+    "pm": "checked against the datasheet only for PM 87/70: Ae -0.2 %, minimum area +0.9 %, but le +9.9 % and Ve +9.5 %; the slot width "
+          "G is published as a minimum only and used at that bound; other shapes are unvalidated. " + ef.PM_PQ_FORM_BASIS,
+    "pq": "not checked against any datasheet (the Database holds none for PQ cores); " + ef.PQ_APPROXIMATION + ". "
+          + ef.PM_PQ_FORM_BASIS}
 TYPED_SETS_STATUS = "fitted by AIPE to source data (typed Steinmetz parameter sets with ranges and fit metrics)"
 
 
@@ -224,6 +230,11 @@ def _derived(core_id: str, rule: str) -> tuple[CoreData, dict[str, Any]]:
         raise DataNotFoundError(f"{view['id']} stores no dimensions ({dims.get('reason') or dims.get('status')})")
     ranges = dims.get("tolerance_range") or {}
     values, basis = ef.resolve_dimensions(letters, dims.get("nominal") or {}, ranges, rule)
+    if family == "pm":
+        # the angle is stored in degrees next to the lengths; it is passed on as it is (never scaled like a length)
+        angle = (dims.get("angles_deg") or {}).get("alpha")
+        values["alpha_deg"] = float(angle) if angle is not None else ef.PM_ALPHA_DEFAULT_DEG
+        basis["alpha_deg"] = "stored angle (degrees)" if angle is not None else f"not stored; {ef.PM_ALPHA_DEFAULT_DEG:g} degrees assumed"
     parameters = ef.effective_parameters(family, values)
     span = ef.tolerance_span(family, values, ranges, basis)
     derivation: dict[str, Any] = {

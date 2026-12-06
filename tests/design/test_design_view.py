@@ -202,12 +202,15 @@ def test_pm_angle_is_passed_in_degrees_and_new_families_are_computed():
     assert derivation["accuracy"]["effective_length"]["value_source"] == "manufacturer_datasheet"
     other = next(i for i in dv.view_shape_ids("pm") if dv.derived_core(i)[0].name == "PM 62/49")
     core, derivation = dv.derived_core(other)
-    assert derivation["dimensions_m"]["alpha_deg"] == 120.0 and "le +9.9 %" in derivation["validation"]
+    assert derivation["dimensions_m"]["alpha_deg"] == 120.0 and "systematic; cause not found" in derivation["validation"]
     # machine-readable: a consumer can refuse le and Ve of a computed PM core without reading a sentence
     accuracy = derivation["accuracy"]
-    assert accuracy["effective_area"]["reference_points"] == 1 and abs(accuracy["effective_area"]["largest_observed_deviation"]) < 0.01
-    assert accuracy["effective_length"]["largest_observed_deviation"] == pytest.approx(0.099)
+    assert accuracy["effective_length"]["reference_points"] == 5
+    assert accuracy["effective_length"]["largest_observed_deviation"] == pytest.approx(0.106)
+    assert min(accuracy["effective_length"]["observed_deviations"]) > 0.07          # high on every size: systematic
+    assert accuracy["effective_area"]["largest_observed_deviation"] == pytest.approx(-0.059)
     assert accuracy["effective_volume"]["largest_observed_deviation"] > 0.05 and "cause not found" in accuracy["effective_length"]["note"]
+    assert "awaiting owner review" in accuracy["effective_length"]["compared_with"]
     for family, minimum in (("pq", 30), ("er", 20), ("eq", 40)):
         computed = 0
         for shape in dv.view_shape_ids(family):
@@ -216,7 +219,32 @@ def test_pm_angle_is_passed_in_degrees_and_new_families_are_computed():
             except Exception:  # noqa: BLE001 - a shape without the needed letters is reported by the caller, counted here
                 continue
             computed += 1
-            assert core.effective_area > 0 and "not checked against any datasheet" in derivation["validation"]
-            assert all(item["reference_points"] == 0 and item["largest_observed_deviation"] is None for item in derivation["accuracy"].values())
+            assert core.effective_area > 0 and "awaiting owner review" in derivation["validation"]
+            assert all(item["reference_points"] >= 2 for item in derivation["accuracy"].values())
             assert core.bobbin_window_area is None                                  # computed, not designed: no winding layout
         assert computed >= minimum
+
+
+def test_reference_points_reproduce_the_recorded_deviations():
+    """The deviations stored with the reference points are what the formulas give at the Database dimensions today."""
+    import aipe_magnetics_database.api as db
+
+    from aipe_magnetics_design.geometry import effective as ef
+    from aipe_magnetics_design.geometry import reference_points as rp
+    quantities = {"effective_length": ("le", 1e3), "effective_area": ("Ae", 1e6), "effective_volume": ("Ve", 1e9), "minimum_area": ("Amin", 1e6)}
+    seen: dict[str, int] = {}
+    for point in rp.REFERENCE_POINTS:
+        family = point["family"]
+        index = seen.get(family, 0)
+        seen[family] = index + 1
+        row = next(r for r in db.list_core_views(family=family, kind="shapes", limit=1000) if r["name"] == point["database_shape"])
+        dims = db.core_view(row["id"])["quantities"]["dimensions"]
+        values, _basis = ef.resolve_dimensions(ef.required_letters(family), dims.get("nominal") or {}, dims.get("tolerance_range") or {})
+        if family == "pm":
+            values["alpha_deg"] = dims["angles_deg"]["alpha"]
+        computed = ef.effective_parameters(family, values)
+        for name, (key, scale) in quantities.items():
+            deviation = getattr(computed, name) * scale / point[key] - 1.0
+            assert deviation == pytest.approx(rp.OBSERVED[family][name][index], abs=0.0006), (point["core"], name)
+    assert seen == {family: item["points"] for family, item in rp.OBSERVED.items()}
+    assert rp.SOURCE["review_status"] == "awaiting owner review" and len(rp.DIMENSION_DIFFERENCES) >= 4

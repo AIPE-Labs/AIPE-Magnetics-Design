@@ -9,6 +9,21 @@
   against a datasheet on one core only, PM 87/70: Ae -0.2 %, but le +9.9 % and Ve +9.5 %, stated with every
   derived PM core. PQ uses the reference's proportions for two dimensions that are not stored. The PM angle is
   read in degrees from the Database (0.4.1 and later) and is never scaled.
+- Every derived core carries a machine-readable accuracy statement (`derivation["accuracy"]`): per quantity the
+  source of the value, the number of reference cores the formula was compared on and the largest deviation
+  observed. For a computed PM core: area within 1 % on one point, length and volume about 10 % high on one point;
+  for PQ, ER, EQ: not compared with any reference.
+
+### Changed
+
+- Where the Database stores manufacturer effective parameters for a core, the design view uses them also when the
+  core is addressed as a MAS shape of the same name (E 65/32/27, E 70/33/32, ETD 59/31/22, U 93/76/30, PM 87/70);
+  the values computed from the dimensions are reported as `computed_comparison` only. Design-view results on these
+  five cores move by up to 0.2 W: the 10 kW DAB search now selects E 70/33/32, N87, 20 : 10 at 31.0 W, 0.2 W ahead
+  of 3C90 on E 65/32/27 (before: the reverse order, 0.1 W apart; the result reports `selection_not_resolved` in
+  both cases).
+- The `aipe_magnetics` import shim stays. Its removal is announced as "not before 0.8.0, and only after
+  AIPE-Workflows has released a version that no longer imports it" (0.6.0 had announced 0.7).
 
 ## 0.6.1 — 2026-12-04
 

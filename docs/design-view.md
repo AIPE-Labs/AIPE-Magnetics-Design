@@ -15,7 +15,7 @@ The numbers below were produced with AIPE-Magnetics-Database v0.4.0.
 | Bsat points, initial permeability, density, Curie temperature, resistivity | stored in the Database, read through `material_view` |
 | Core-loss model | the record a source published (OpenMagnetics MAS Steinmetz form; manufacturer curve fits for powder cores), or AIPE's typed Steinmetz sets where the Database has them (10 materials) |
 | Core dimensions | stored in the Database (`core_view`), nominal or as a tolerance range |
-| Effective parameters Ae, le, Ve | datasheet values for the five curated cores; for every other core **computed here** from the dimensions |
+| Effective parameters Ae, le, Ve | manufacturer values wherever the Database stores them for the core (five cores today, also when the core is addressed as a MAS shape of the same name); for every other core **computed here** from the dimensions |
 | Coil former (window, mean turn length) | datasheet for the curated cores; otherwise **assumed here** |
 
 The Database computes nothing. Code: `aipe_magnetics_design.design_view` (the seam),
@@ -142,6 +142,17 @@ used for this check):
 
 The ring-core formula reproduces the Princeton MagNet N87 toroid (Ae 82.6 mm2, le 82.06 mm).
 
+### Machine-readable accuracy
+
+Every derived core carries `derivation["accuracy"]`: per quantity (`effective_area`, `effective_length`,
+`effective_volume`, `minimum_area`) the fields `value_source` (`manufacturer_datasheet` or
+`computed_from_dimensions`), `reference_points` (number of cores with manufacturer values the formula of that
+family was compared on; 0 = not compared with any reference), `reference_cores`, `largest_observed_deviation`
+(computed / datasheet - 1; `null` when nothing was compared) and `note`. A consumer can refuse a quantity on
+these fields without reading a sentence. For a computed PM core: area and minimum area one reference point within
+1 %; length and volume one reference point, +9.9 % and +9.5 %, note "cause not found". For PQ, ER and EQ every
+quantity has `reference_points: 0`.
+
 What remains unvalidated:
 
 - All 106 E shapes, 10 ETD shapes, 44 U shapes and 1,292 ring cores are computable. Each formula is checked on the
@@ -176,17 +187,18 @@ What remains unvalidated:
 | Search | Materials | Cores | Selected | Total loss |
 | --- | --- | --- | --- | --- |
 | catalogue (default) | 10 listed, 3 evaluable | 5 | E 70/33/32, N87, 20 : 10 | 34.9 W |
-| view, N87 only, typed sets (same loss parameters as the catalogue) | 1 | 106 E shapes, 29 offered in N87 | E 70/33/32, N87, 20 : 10 | 34.8 W |
-| view, N87 only, published record | 1 | same | E 70/33/32, N87, 20 : 10 | 31.1 W |
-| view, all materials, published records (the rule) | 108 listed, 70 evaluable | 106 E shapes, 171 offered pairs, 30 in detail | E 65/32/27, 3C90, 22 : 11 | 31.0 W |
+| view, N87 only, typed sets (same loss parameters as the catalogue) | 1 | 106 E shapes, 29 offered in N87 | E 70/33/32, N87, 20 : 10 | 34.7 W |
+| view, N87 only, published record | 1 | same | E 70/33/32, N87, 20 : 10 | 31.0 W |
+| view, all materials, published records (the rule) | 108 listed, 70 evaluable | 106 E shapes, 171 offered pairs, 30 in detail | E 70/33/32, N87, 20 : 10 | 31.0 W |
 
 Reading:
 
-- With the same loss parameters the view reproduces the catalogue design to 0.3 %: the computed core parameters
-  are consistent with the datasheet ones.
+- With the same loss parameters the view reproduces the catalogue design to 0.5 %. Since 0.7.0 the view uses the
+  manufacturer's Ae, le and Ve for E 70/33/32 and E 65/32/27 (the computed ones are reported as a comparison), so
+  what remains different is the coil former, which is generic in the view.
 - The two loss descriptions of N87 differ by 19 % in core loss for this design (15.5 W published, 19.2 W typed).
-- Over the whole view the five leading candidates are within 5 % of each other (31.0 to 32.3 W: 3C90, N87, 3C94
-  and Cosmo CF297 on E 65/32/27 and E 70/33/32), which is less than the difference between the loss descriptions.
+- Over the whole view the five leading candidates are within 5 % of each other (31.0 to 32.5 W: N87, 3C90, 3C94
+  and Cosmo CF297 on E 70/33/32 and E 65/32/27; N87 on E 70/33/32 leads 3C90 on E 65/32/27 by 0.2 W), which is less than the difference between the loss descriptions.
   The result reports `selection_not_resolved`. The honest statement is: several ferrites on these two cores are
   equivalent within what the data can tell.
 - Turns are set by the loss ceiling here, not by the flux limit, so sizing at the smallest Ae does not change them

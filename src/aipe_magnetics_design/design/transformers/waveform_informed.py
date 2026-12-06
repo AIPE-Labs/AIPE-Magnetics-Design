@@ -1452,6 +1452,13 @@ def design_transformer_from_waveforms(request: WaveformInformedTransformerReques
             result.assume("core_effective_parameters", f"Ae, le and Ve of {sel_core.name} are computed from its dimensions ({derivation['method']}); the "
                           f"source publishes no effective parameters. {derivation['validation']}.", "model_assumption",
                           ["flux_density_peak", "core_loss", "turns_primary"])
+        elif derivation.get("computed_comparison"):
+            comparison = derivation["computed_comparison"]
+            result.assume("core_effective_parameters", f"Ae, le and Ve of {sel_core.name} are the manufacturer values of the Database record "
+                          f"{derivation['datasheet_record']}. The values computed from the dimensions differ by "
+                          + ", ".join(f"{name.replace('effective_', '')} {item['relative_deviation']:+.1%}" for name, item in comparison.items())
+                          + " and are not used.", "model_assumption", ["flux_density_peak", "core_loss", "turns_primary"])
+        if "dimensions_m" in derivation:
             span = derivation.get("tolerance_span") or {}
             if span.get("relative_to_rule"):
                 area = span["relative_to_rule"]["effective_area"]

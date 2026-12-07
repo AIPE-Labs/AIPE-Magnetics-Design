@@ -20,17 +20,14 @@ jobs:
   test:
     name: test (${{ matrix.os }}, py${{ matrix.python }})
     runs-on: ${{ matrix.os }}
-    # Approved by the repository owner: GitHub's macOS runners can queue for a long time or be cancelled for lack of a
-    # runner, so the macOS leg is reported but does not decide the result of the workflow (and so does not block the
-    # release). Linux and Windows are required. One Python version runs on macOS.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    # Linux and Windows decide this workflow, and this workflow alone triggers the release. The macOS tests run in
+    # ci-macos.yml with the same steps (approved by the repository owner): GitHub's macOS runners are at times not
+    # available, and a job cancelled for lack of a runner failed the whole run here and held merges and releases.
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ['3.10', '3.12']
-        include:
-          - {os: macos-latest, python: '3.12'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

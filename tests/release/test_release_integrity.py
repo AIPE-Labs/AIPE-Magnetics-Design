@@ -93,3 +93,26 @@ def test_registry_reference_validator_accepts_repository_manifest():
     assert payload["manifest_count"] == 3
     errors = [item for item in payload["diagnostics"] if item["id"] == "aipe.magnetics-design" and item["severity"] == "error"]
     assert errors == [] and result.returncode == 0, payload["diagnostics"]
+
+
+def test_macos_runs_in_its_own_workflow_with_the_same_steps_and_only_ci_triggers_the_release():
+    """Arrangement approved by the owner: ci.yml (Linux, Windows) gates and releases; ci-macos.yml runs the same test steps."""
+    import yaml
+
+    root = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+    ci = yaml.safe_load((root / "ci.yml").read_text(encoding="utf-8"))
+    mac = yaml.safe_load((root / "ci-macos.yml").read_text(encoding="utf-8"))
+    release = yaml.safe_load((root / "release.yml").read_text(encoding="utf-8"))
+    test = ci["jobs"]["test"]
+    assert test["strategy"]["matrix"]["os"] == ["ubuntu-latest", "windows-latest"] and "include" not in test["strategy"]["matrix"]
+    assert "continue-on-error" not in test and "macos" not in (root / "ci.yml").read_text(encoding="utf-8").split("jobs:")[1].split("steps:")[0].replace("ci-macos.yml", "")
+    mac_test = mac["jobs"]["test"]
+    assert mac_test["runs-on"] == "macos-latest" and "continue-on-error" not in mac_test
+    # the same commands, in the same order, with the same dependency pins
+    commands = lambda job: [step["run"] for step in job["steps"] if "run" in step]  # noqa: E731
+    assert commands(mac_test) == commands(test)
+    assert mac["env"] == ci["env"]
+    on = lambda workflow: workflow.get("on", workflow.get(True))  # noqa: E731 - YAML reads the key `on` as True
+    assert on(mac) == on(ci)
+    # only the Linux / Windows workflow starts the release
+    assert on(release)["workflow_run"]["workflows"] == [ci["name"]] and mac["name"] != ci["name"]

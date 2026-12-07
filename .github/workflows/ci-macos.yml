@@ -1,0 +1,53 @@
+name: AIPE Magnetics Design (macOS)
+# The same test steps as the "test" job of ci.yml, on macOS with one Python version. Kept in its own workflow, with
+# the repository owner's approval, so that a macOS job cancelled for lack of a runner does not fail the Linux and
+# Windows workflow and does not hold the release, which follows ci.yml only. A failure here is a real failure of the
+# tests on macOS and must be looked at; it just does not block the other platforms.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+# Same pins as ci.yml (tests/release checks that the two files agree).
+env:
+  DATABASE_REQUIREMENT: "aipe-magnetics-database==0.4.1"
+  DATABASE_REF: v0.4.1
+  CORE_REQUIREMENT: "aipe-core[validation]==0.2.2"
+  CORE_REF: v0.2.2
+  REGISTRY_REF: v0.2.1
+
+jobs:
+  test:
+    name: test (macos-latest, py3.12)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install AIPE-Magnetics-Database and AIPE-Core (tagged releases)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "${{ env.DATABASE_REQUIREMENT }}" "${{ env.CORE_REQUIREMENT }}"
+      - name: Install package with development extras
+        run: python -m pip install -e ".[dev]"
+      - name: Unit, model, design, API, MCP, plugin and integration tests
+        run: python -m pytest -q
+      - name: Verification suite (evidence must match the bundled file)
+        run: python -m aipe_magnetics_design.cli.main verify --output reports/verification --check-bundled --require-all
+      - name: DAB 10 kW transformer demonstration (offline)
+        if: always()
+        run: python -m aipe_magnetics_design.cli.main demo dab-10kw --output reports/demo
+      - name: Database -> Design example
+        run: python examples/database_to_design.py
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-macos-latest-py3.12
+          path: reports/
+

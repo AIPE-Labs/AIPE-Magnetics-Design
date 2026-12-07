@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- CI: the macOS tests run in their own workflow (`ci-macos.yml`, same steps and pins, one Python version), approved
+  by the repository owner. `ci.yml` (Linux and Windows) alone decides merges and triggers the release. Reason: a
+  macOS job cancelled for lack of a runner failed the whole run three times and held two releases and one merge.
+  A test checks that the two workflows run the same commands with the same pins.
+
 ## 0.6.1 — 2026-12-04
 
 ### Added

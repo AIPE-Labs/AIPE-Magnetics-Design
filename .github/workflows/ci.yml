@@ -14,7 +14,7 @@ env:
   DATABASE_REF: v0.4.1
   CORE_REQUIREMENT: "aipe-core[validation]==0.2.2"
   CORE_REF: v0.2.2
-  REGISTRY_REF: v0.2.1
+  REGISTRY_REF: v0.3.0
 
 jobs:
   test:

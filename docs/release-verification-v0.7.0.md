@@ -19,6 +19,7 @@ blocks `quickstart` and `tasks`.
 | `quickstart.self_test` in an empty directory: `aipe-magnetics-design verify --check-bundled` | 58 passed, 0 failed, 2 not run of 60 checks, **exit 0**, 12 s wall time (9 s in the checks). The two checks not run are named with the reason (`hdf5` extra) |
 | `quickstart.first_command` in the same directory: `aipe-magnetics-design demo dab-10kw` | exit 0, 1.1 s, 39.22 W total loss: unchanged |
 | `quickstart.mcp` command: `aipe-magnetics-design-mcp --self-test` | exit 0 |
+| `quickstart.plugins` (claude-code), claude CLI 2.1.339 with `HOME` and `CLAUDE_CONFIG_DIR` pointing at an empty directory, empty working directory: `claude plugin marketplace add AIPE-Labs/AIPE-Magnetics-Design`, then `claude plugin install aipe-magnetics-design@aipe-magnetics-design` | both exit 0; the plugin is listed as enabled. The marketplace is read from the default branch, so this run installed the plugin as published with 0.6.1 |
 
 ## What changes in results
 
@@ -40,7 +41,8 @@ blocks `quickstart` and `tasks`.
 
 - The install line with the tag `v0.7.0`: the tag does not exist until this is merged. The three quickstart
   commands are repeated from the tag after release.
-- The `plugins` commands of `quickstart` (`claude plugin ...`): no plugin host in this environment.
+- The plugin was installed, not exercised inside a Claude Code session. No Codex host was available; the manifest
+  declares no Codex commands.
 - RM, EP, P, EFD and EC effective parameters: not implemented.
 - As for 0.6.1: no manufacturer document for the powder loss fits; no 3-D solution, measurement or published
   worked example for any inductor design; the executed ngspice waveform file; optional tools; hardware.

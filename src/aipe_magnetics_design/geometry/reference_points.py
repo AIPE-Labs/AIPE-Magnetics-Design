@@ -92,8 +92,26 @@ OBSERVED = {
            "minimum_area": (0.000, -0.023)},
     "eq": {"points": 2, "effective_length": (0.015, 0.029), "effective_area": (0.004, 0.004), "effective_volume": (0.019, 0.032),
            "minimum_area": (0.000, 0.000)},
+    "rm": {"points": 16, "effective_length": (-0.021, -0.034, -0.011, 0.061, -0.004, 0.006, -0.005, -0.017, -0.007, -0.015, -0.016, 0.001, -0.035, -0.021, 0.006, -0.002),
+           "effective_area": (0.023, -0.044, -0.052, 0.016, 0.007, 0.019, 0.004, -0.043, 0.005, 0.010, 0.001, -0.001, -0.003, -0.034, -0.014, 0.000),
+           "effective_volume": (0.000, -0.075, -0.070, 0.076, -0.006, 0.025, -0.011, -0.062, -0.001, -0.005, -0.012, 0.000, -0.020, -0.047, -0.001, -0.004),
+           "minimum_area": (-0.014, 0.000, -0.017, 0.000, 0.000, 0.009, -0.010, 0.010, 0.000, 0.009, -0.010, 0.010, -0.007, 0.000, 0.003, 0.000)},
 }
+#: MAS family subtype (slot type) of the Database shape each RM point was computed with, as aipe-magnetics-database 0.5.0 serves it.
+RM_SUBTYPE_USED = {"RM4/I": "3", "RM5/I": "3", "RM6S/I": "1", "RM7/I": "2", "RM8/I": "3", "RM10/I": "3", "RM12/I": "3", "RM14/I": "3", "RM8/ILP": "3", "RM10/ILP": "3", "RM12/ILP": "3", "RM14/ILP": "3", "RM4": "3", "RM5": "3", "RM6S": "1", "RM8": "3"}
+#: RM points whose deviation exceeds 3 % in effective length or area. The cause was not found and nothing was tuned.
+RM_OUTLIERS = ("RM7/I: effective length 6.1 % high (volume 7.6 % high)",
+               "RM6S/I: effective area 5.2 % low (volume 7.0 % low)",
+               "RM5/I: effective area 4.4 % low, length 3.4 % low (volume 7.5 % low)",
+               "RM14/I: effective area 4.3 % low (volume 6.2 % low)",
+               "RM5 (centre hole): effective area 3.4 % low (volume 4.7 % low)",
+               "RM4 (centre hole): effective length 3.5 % low")
 NOTES = {
+    "rm": "sixteen sizes, RM 4 to RM 14: eight without centre hole, four low profile, four with centre hole (none at RM 10 and larger). "
+          "Minimum area within 1.7 % on all. Length and area within 2.5 % on ten points; outliers, cause not found: RM7/I length "
+          "+6.1 %; RM6S/I, RM5/I and RM14/I area -5.2 %, -4.4 % and -4.3 %; RM5 with hole area -3.4 %; RM4 with hole length -3.5 %. "
+          "The slot type is the MAS family subtype of the shape (thirteen points type 3, RM6S and RM6S/I type 1, RM7/I type 2); "
+          "the slot width G is stored as a minimum only and that minimum is used",
     "pm": "effective length 8 to 11 % high on all five sizes (systematic; cause not found), volume 4 to 10 % high; area within 1.2 % on four "
           "sizes and 5.9 % low on PM 50/39",
     "pq": "two of three sizes within 5 %; PQ 35/35 is 9 % low in area and 15 % low in volume. The stored dimensions differ from the sheet "
@@ -108,4 +126,4 @@ def largest(family: str, quantity: str) -> float:
     return max(OBSERVED[family][quantity], key=abs)
 
 
-__all__ = ["DIMENSION_DIFFERENCES", "NOTES", "OBSERVED", "REFERENCE_POINTS", "RM_LETTER_MAPPING", "RM_NOT_STATED", "RM_SHAPE_MAPPING", "RM_SLOT_WIDTH_BASIS", "SOURCE", "largest"]
+__all__ = ["DIMENSION_DIFFERENCES", "NOTES", "OBSERVED", "REFERENCE_POINTS", "RM_LETTER_MAPPING", "RM_NOT_STATED", "RM_OUTLIERS", "RM_SHAPE_MAPPING", "RM_SLOT_WIDTH_BASIS", "RM_SUBTYPE_USED", "SOURCE", "largest"]

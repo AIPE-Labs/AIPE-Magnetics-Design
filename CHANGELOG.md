@@ -1,12 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 — 2026-12-10
 
 ### Added
 
-- `rm_core`: effective parameters of an RM core pair from its dimensions and its slot type (1 to 4), after the
-  OpenMagnetics MKF implementation of IEC 60205; the centre hole is optional. The slot type must be given and is
-  never inferred. The design view does not offer RM cores yet: the Database does not store the slot type.
+- RM cores: effective parameters from dimensions for all 45 RM shapes of the Database (computed, not designed: no
+  winding layout), after the OpenMagnetics MKF implementation of IEC 60205, with the four slot types and the
+  optional centre hole. **Needs `aipe-magnetics-database` 0.5.0 or later**, which serves the slot type of a shape
+  (`family_subtype`). With an older Database, or for a record that gives no slot type, an RM core is refused with
+  the reason and the record that answered; the type is never inferred, and no other record of the same name is
+  used in its place.
+- RM accuracy, per kind, in `derivation["accuracy"]` (`by_kind`, `outliers`, `not_compared`). Compared with sixteen
+  Ferroxcube product sheets (read by an AIPE agent session on 2026-12-09, awaiting owner review, validation only):
+  eight without centre hole, four low profile, four with centre hole. Minimum area within 1.7 % on all sixteen;
+  length and area within 2.5 % on ten. **Outliers, cause not found, nothing tuned:** RM7/I effective length 6.1 %
+  high; RM6S/I, RM5/I and RM14/I effective area 5.2 %, 4.4 % and 4.3 % low; RM5 with centre hole area 3.4 % low;
+  RM4 with centre hole length 3.5 % low. Not compared: slot type 4, and a centre hole at RM 10 and larger.
 
 ### Changed
 
@@ -15,8 +24,12 @@
   are written as before (default directory `reports/verification`).
 - Manifest `quickstart`: `git` added to `requires` (the install line installs from a git tag); the documentation
   entry points link to the files of the release tag, not to the main branch. A release test checks both.
-- CI installs `aipe-core` 0.2.3 and `aipe-magnetics-database` 0.4.2, the versions PyPI serves today (before: 0.2.2
-  and 0.4.1). The supported ranges are unchanged.
+- Supported Database range widened to `aipe-magnetics-database>=0.4.0,<0.6` (before: `<0.5`). Tested at 0.4.2 and
+  0.5.0: with 0.4.2 everything except RM is unchanged and RM is refused as described; PM results are identical at
+  both versions (the angle, 120 degrees for PM 50/39, 62/49 and 74/59 and 90 degrees for PM 87/70 and 114/93, was
+  and is read as an angle), so no released number changes.
+- CI installs `aipe-core` 0.2.3 and `aipe-magnetics-database` 0.5.0 and validates the manifest with AIPE-Registry
+  v0.3.2 (before: 0.2.2, 0.4.1, v0.3.1). The run at Database 0.4.2 was made locally for this release.
 
 ## 0.7.0 — 2026-12-08
 

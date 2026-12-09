@@ -245,6 +245,23 @@ _COMPARISONS: dict[str, tuple[tuple[str, ...], dict[str, float | None], str | No
 }
 
 
+def _by_kind(family: str, quantity: str) -> dict[str, Any]:
+    """For a family whose reference points are of several kinds (RM): the same figures per kind, and what was not compared."""
+    points = [point for point in rp.REFERENCE_POINTS if point["family"] == family]
+    if not any("kind" in point for point in points):
+        return {}
+    kinds: dict[str, dict[str, Any]] = {}
+    for index, point in enumerate(points):
+        entry = kinds.setdefault(point["kind"], {"reference_points": 0, "reference_cores": [], "observed_deviations": []})
+        entry["reference_points"] += 1
+        entry["reference_cores"].append(point["core"])
+        entry["observed_deviations"].append(rp.OBSERVED[family][quantity][index])
+    for entry in kinds.values():
+        entry["largest_observed_deviation"] = max(entry["observed_deviations"], key=abs)
+    return {"by_kind": kinds, "outliers": list(rp.RM_OUTLIERS), "slot_type_of_reference_cores": dict(rp.RM_SUBTYPE_USED),
+            "not_compared": ["slot type 4 (no reference point)", "centre hole at RM 10 and larger (no sheet found)"]}
+
+
 def accuracy(family: str) -> dict[str, dict[str, Any]]:
     """Per derived quantity: what the computed value of this family was compared with and the largest deviation observed.
 
@@ -262,10 +279,11 @@ def accuracy(family: str) -> dict[str, dict[str, Any]]:
         cores = [point["core"] for point in rp.REFERENCE_POINTS if point["family"] == family]
         return {name: {"value_source": "computed_from_dimensions",
                        "compared_with": f"{rp.SOURCE['manufacturer']} product sheets, transcribed by an AIPE agent session on "
-                                        f"{rp.SOURCE['read_on']}; {rp.SOURCE['review_status']}",
+                                        f"{next(p for p in rp.REFERENCE_POINTS if p['family'] == family).get('read_on', rp.SOURCE['read_on'])}; "
+                                        f"{rp.SOURCE['review_status']}",
                        "reference_points": rp.OBSERVED[family]["points"], "reference_cores": cores,
                        "largest_observed_deviation": rp.largest(family, name), "observed_deviations": list(rp.OBSERVED[family][name]),
-                       "note": rp.NOTES[family]} for name in ACCURACY_QUANTITIES}
+                       "note": rp.NOTES[family], **_by_kind(family, name)} for name in ACCURACY_QUANTITIES}
     cores, deviations, note = _COMPARISONS.get(family, ((), {}, None))
     out = {}
     for name in ACCURACY_QUANTITIES:
@@ -308,9 +326,12 @@ def _derived(core_id: str, rule: str) -> tuple[CoreData, dict[str, Any]]:
         # by aipe-magnetics-database 0.5.0 and later. It is never inferred here.
         subtype = view.get("family_subtype")
         if subtype is None:
+            answered = view.get("answered_by") or {}
             raise DataNotFoundError(
-                f"{view['name']} ({view['id']}): RM effective parameters need the slot type of the shape (MAS family subtype), "
-                f"which this Database does not provide for it ({RM_SUBTYPE_REQUIREMENT}); it is not inferred from the name or the dimensions")
+                f"{view['name']} ({view['id']}): RM effective parameters need the slot type of the shape (MAS family subtype). The "
+                f"record that answered ({answered.get('record', view['id'])}, {answered.get('kind', 'kind not stated')}) gives none"
+                f"{'' if 'family_subtype' in view else ' and this Database version does not serve the field'} ({RM_SUBTYPE_REQUIREMENT}). "
+                "It is not inferred from the name or the dimensions, and no other record of the same name is used in its place")
         if "H" in ranges or "H" in (dims.get("nominal") or {}):
             letters = letters + ("H",)                            # centre hole, where the shape has one
     values, basis = ef.resolve_dimensions(letters, dims.get("nominal") or {}, ranges, rule)

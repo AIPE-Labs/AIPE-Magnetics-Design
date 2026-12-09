@@ -10,11 +10,11 @@ permissions:
 # Every AIPE dependency is pinned, so a run is reproducible: the two packages to exact PyPI versions, the checkouts
 # used by the ecosystem job to the matching tags.
 env:
-  DATABASE_REQUIREMENT: "aipe-magnetics-database==0.4.2"
-  DATABASE_REF: v0.4.2
+  DATABASE_REQUIREMENT: "aipe-magnetics-database==0.5.0"
+  DATABASE_REF: v0.5.0
   CORE_REQUIREMENT: "aipe-core[validation]==0.2.3"
   CORE_REF: v0.2.3
-  REGISTRY_REF: v0.3.1
+  REGISTRY_REF: v0.3.2
 
 jobs:
   test:

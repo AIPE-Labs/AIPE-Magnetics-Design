@@ -252,6 +252,7 @@ def test_reference_points_reproduce_the_recorded_deviations():
         values, _basis = ef.resolve_dimensions(letters, dims.get("nominal") or {}, dims.get("tolerance_range") or {})
         if family == "rm":
             values["subtype"] = view["family_subtype"]
+            assert rp.RM_SUBTYPE_USED[point["core"]] == view["family_subtype"]
         if family == "pm":
             values["alpha_deg"] = dims["angles_deg"]["alpha"]
         computed = ef.effective_parameters(family, values)
@@ -296,6 +297,41 @@ def test_rm_core_is_refused_with_the_reason_when_the_database_gives_no_slot_type
         with pytest.raises(DataNotFoundError, match="slot type") as refusal:
             dv._derived(core_id, "midpoint")
         assert "0.5.0" in str(refusal.value) and "not inferred" in str(refusal.value)
+        assert f"record that answered ({core_id}, shape)" in str(refusal.value)
+
+
+def test_rm_refusal_names_the_record_that_answered_and_does_not_follow_other_matches(monkeypatch):
+    """A name can resolve to a curated record without slot type while a MAS shape of that name has one: no silent switch."""
+    core_id = _rm_id("RM 8/I")
+
+    class Curated(_WithSubtype):
+        def core_view(self, query):
+            view = dict(self._api.core_view(core_id))
+            view.update(id="core.curated-rm-8-i", family_subtype=None,
+                        answered_by={"record": "core.curated-rm-8-i", "kind": "curated_core", "also_matches": [core_id]})
+            return view
+
+    api = Curated(dv._api(), None)
+    monkeypatch.setattr(dv, "_api", lambda: api)
+    with pytest.raises(DataNotFoundError, match="core.curated-rm-8-i, curated_core") as refusal:
+        dv._derived("RM 8/I", "midpoint")
+    assert "no other record of the same name is used" in str(refusal.value) and "does not serve the field" not in str(refusal.value)
+
+
+def test_rm_accuracy_is_stated_per_kind_with_the_outliers_and_what_was_not_compared():
+    from aipe_magnetics_design.geometry import reference_points as rp
+    block = dv.accuracy("rm")
+    for name in dv.ACCURACY_QUANTITIES:
+        entry = block[name]
+        assert entry["reference_points"] == 16 and "2026-12-09" in entry["compared_with"] and "awaiting owner review" in entry["compared_with"]
+        assert {kind: item["reference_points"] for kind, item in entry["by_kind"].items()} == {"no_hole": 8, "low_profile": 4, "centre_hole": 4}
+        assert sum((item["observed_deviations"] for item in entry["by_kind"].values()), []) == list(rp.OBSERVED["rm"][name])
+        assert any("slot type 4" in text for text in entry["not_compared"]) and any("RM 10" in text for text in entry["not_compared"])
+        assert any(text.startswith("RM7/I") for text in entry["outliers"])
+    assert block["effective_length"]["largest_observed_deviation"] == pytest.approx(0.061)
+    assert block["effective_area"]["by_kind"]["low_profile"]["largest_observed_deviation"] == pytest.approx(0.010)
+    assert set(rp.RM_SUBTYPE_USED.values()) == {"1", "2", "3"} and len(rp.RM_SUBTYPE_USED) == 16
+    assert "by_kind" not in dv.accuracy("pm")["effective_length"]
 
 
 def test_rm_core_is_computed_from_the_stored_slot_type_and_the_centre_hole(monkeypatch):

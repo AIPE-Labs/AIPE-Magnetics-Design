@@ -26,7 +26,7 @@ Skills: `magnetic-material-analysis`, `inductor-design`, `transformer-design`,
 ## 1. Install the engine (both hosts)
 
 ```sh
-python -m pip install "aipe-magnetics-design[mcp] @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Design.git@v0.7.0"
+python -m pip install "aipe-magnetics-design[mcp] @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Design.git@v0.8.0"
 # or from a checkout:
 python -m pip install -e ".[mcp]"
 python -m aipe_magnetics_design.mcp.server --self-test   # prints the tool list and exits 0

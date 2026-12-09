@@ -117,3 +117,18 @@ def test_macos_runs_in_its_own_workflow_with_the_same_steps_and_only_ci_triggers
     assert on(mac) == on(ci)
     # only the Linux / Windows workflow starts the release
     assert on(release)["workflow_run"]["workflows"] == [ci["name"]] and mac["name"] != ci["name"]
+
+
+def test_quickstart_names_git_and_points_at_files_of_this_release():
+    """The install line installs from a git tag, and a documentation link must show the released text, not a later one."""
+    import yaml
+
+    from aipe_magnetics_design import __version__
+
+    quickstart = yaml.safe_load((ROOT / "aipe.yaml").read_text(encoding="utf-8"))["quickstart"]
+    assert f"@v{__version__}" in quickstart["install"] and "git+https://" in quickstart["install"]
+    assert "git" in quickstart["requires"]
+    prefix = f"https://github.com/AIPE-Labs/AIPE-Magnetics-Design/blob/v{__version__}/"
+    for entry in quickstart["entry_points"]:
+        assert entry["url"].startswith(prefix), entry
+        assert (ROOT / entry["url"][len(prefix):]).is_file(), entry

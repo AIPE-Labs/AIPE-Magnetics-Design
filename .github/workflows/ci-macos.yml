@@ -13,10 +13,10 @@ permissions:
 
 # Same pins as ci.yml (tests/release checks that the two files agree).
 env:
-  DATABASE_REQUIREMENT: "aipe-magnetics-database==0.4.1"
-  DATABASE_REF: v0.4.1
-  CORE_REQUIREMENT: "aipe-core[validation]==0.2.2"
-  CORE_REF: v0.2.2
+  DATABASE_REQUIREMENT: "aipe-magnetics-database==0.4.2"
+  DATABASE_REF: v0.4.2
+  CORE_REQUIREMENT: "aipe-core[validation]==0.2.3"
+  CORE_REF: v0.2.3
   REGISTRY_REF: v0.3.1
 
 jobs:

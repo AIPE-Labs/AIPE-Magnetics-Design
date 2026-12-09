@@ -49,9 +49,9 @@ outputs:
     schema: "https://raw.githubusercontent.com/AIPE-Labs/AIPE-Core/v0.1.0/schemas/engineering-state.schema.json"
 quickstart:
   install: 'python -m pip install "aipe-magnetics-design[mcp] @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Design@v0.7.0"'
-  requires: [python>=3.10]
-  # runs the 60 verification checks and compares them with the bundled evidence (about 10 s); two checks need the optional
-  # hdf5 extra and are reported as "not run", which is not a failure
+  requires: [python>=3.10, git]   # git: the install line installs from a git tag
+  # runs the 60 verification checks and compares them with the bundled evidence (about 10 s); writes no files and says so
+  # on its first line; two checks need the optional hdf5 extra and are reported as "not run", which is not a failure
   self_test: aipe-magnetics-design verify --check-bundled
   first_command: aipe-magnetics-design demo dab-10kw
   mcp: {command: aipe-magnetics-design-mcp, transport: stdio}
@@ -59,8 +59,8 @@ quickstart:
     - {host: claude-code, commands: ['claude plugin marketplace add AIPE-Labs/AIPE-Magnetics-Design',
                                      'claude plugin install aipe-magnetics-design@aipe-magnetics-design']}
   entry_points:
-    - {kind: documentation, url: 'https://github.com/AIPE-Labs/AIPE-Magnetics-Design/blob/main/docs/api.md'}
-    - {kind: documentation, url: 'https://github.com/AIPE-Labs/AIPE-Magnetics-Design/blob/main/docs/magnetic-slot.md'}
+    - {kind: documentation, url: 'https://github.com/AIPE-Labs/AIPE-Magnetics-Design/blob/v0.7.0/docs/api.md'}
+    - {kind: documentation, url: 'https://github.com/AIPE-Labs/AIPE-Magnetics-Design/blob/v0.7.0/docs/magnetic-slot.md'}
 tasks:
   - task: Design the transformer of a dual-active-bridge converter from its winding waveforms at one operating point
     capability: magnetics-waveform-informed-transformer-design

@@ -15,6 +15,7 @@ so that two runs with identical outcomes produce identical files.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -46,17 +47,21 @@ def _counts(statuses: list[str]) -> str:
             f"of {len(statuses)} checks")
 
 
-def main_cli(*, output: Path, capability: str | None = None, check_bundled: bool = False, update_bundled: bool = False,
+def main_cli(*, output: Path | None, capability: str | None = None, check_bundled: bool = False, update_bundled: bool = False,
              require_all: bool = False) -> int:
     """Run the suite. Exit status 1 for a failed check or a difference from the bundled evidence.
 
     A check that could not be executed because an optional package is absent is reported as *not run* with what it
     needs; it is not a failure and not a pass, and ``--check-bundled`` compares the checks that ran. ``require_all``
     (CI, releases) turns any not-run check into a failure, and ``--update-bundled`` refuses an incomplete run.
+
+    ``output`` is the directory for the two report files; ``None`` writes no file. The first line printed says which.
     """
+    print(f"verify: writing reports to {output}{os.sep}" if output is not None else
+          "verify: writing no files (pass --output DIR for the report files)", flush=True)
     outcomes = run_suite(capability=capability)
     report = build_report(outcomes)
-    json_path, md_path = write_reports(report, output)
+    json_path, md_path = write_reports(report, output) if output is not None else (None, None)
     totals = report.summary.get("_totals", {})
     failed = [o for o in outcomes if o.status == "fail"]
     not_run = [o for o in outcomes if o.status == "not_run"]
@@ -65,7 +70,8 @@ def main_cli(*, output: Path, capability: str | None = None, check_bundled: bool
         print(f"  FAIL {o.spec.id} ({o.spec.capability})" + (f": {o.error.strip().splitlines()[-1]}" if o.error else ""))
     for o in not_run:
         print(f"  NOT RUN {o.spec.id} ({o.spec.capability}): {o.result.not_run}")
-    print(f"reports: {json_path} ; {md_path}")
+    if output is not None:
+        print(f"reports: {json_path} ; {md_path}")
     status = 0 if not failed else 1
     if require_all and not_run:
         print(f"--require-all: {len(not_run)} check(s) were not run", file=sys.stderr)

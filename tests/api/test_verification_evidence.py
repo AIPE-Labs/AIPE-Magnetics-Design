@@ -114,3 +114,19 @@ def test_check_that_cannot_run_is_neither_passed_nor_failed(tmp_path, monkeypatc
     assert release.main_cli(output=tmp_path, check_bundled=True, require_all=True) == 1
     assert release.main_cli(output=tmp_path, update_bundled=True) == 1
     assert "refusing --update-bundled" in capsys.readouterr().err
+
+
+def test_the_self_test_writes_no_files_and_says_where_a_run_writes(tmp_path, monkeypatch, capsys):
+    """`verify --check-bundled` is what a newcomer and the Registry's job run: it must not leave files in their directory."""
+    from aipe_magnetics_design.cli import main as cli
+
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["verify", "--check-bundled", "--capability", "aipe.magnetics.design_magnetic_slot"]) == 0
+    assert capsys.readouterr().out.splitlines()[0] == "verify: writing no files (pass --output DIR for the report files)"
+    assert list(tmp_path.iterdir()) == []
+    # any other run writes its reports and names the directory first
+    assert cli.main(["verify", "--capability", "aipe.magnetics.design_magnetic_slot"]) == 0
+    assert capsys.readouterr().out.splitlines()[0].startswith("verify: writing reports to reports")
+    assert (tmp_path / "reports" / "verification" / "verification-report.json").is_file()
+    assert cli.main(["verify", "--check-bundled", "--capability", "aipe.magnetics.design_magnetic_slot", "--output", "out"]) == 0
+    assert (tmp_path / "out" / "verification-report.md").is_file()

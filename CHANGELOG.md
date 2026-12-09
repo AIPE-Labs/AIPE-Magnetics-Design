@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `rm_core`: effective parameters of an RM core pair from its dimensions and its slot type (1 to 4), after the
+  OpenMagnetics MKF implementation of IEC 60205; the centre hole is optional. The slot type must be given and is
+  never inferred. The design view does not offer RM cores yet: the Database does not store the slot type.
+
+### Changed
+
+- `aipe-magnetics-design verify --check-bundled` without `--output` writes no files. Every `verify` run says on its
+  first line whether and where it writes. With `--output DIR`, or without `--check-bundled`, the two report files
+  are written as before (default directory `reports/verification`).
+- Manifest `quickstart`: `git` added to `requires` (the install line installs from a git tag); the documentation
+  entry points link to the files of the release tag, not to the main branch. A release test checks both.
+- CI installs `aipe-core` 0.2.3 and `aipe-magnetics-database` 0.4.2, the versions PyPI serves today (before: 0.2.2
+  and 0.4.1). The supported ranges are unchanged.
+
 ## 0.7.0 — 2026-12-08
 
 ### Added

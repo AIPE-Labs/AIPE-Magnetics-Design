@@ -23,7 +23,7 @@ ranking of a bounded number of them.
 | Inductance | a turn count is accepted only if the inductance from the field energy is within `inductance_field_tolerance` (15 %) of the required value; the gap itself is not corrected with the field solution |
 | Temperature | one lumped surface value from the outline box of the core pair, with the field total when the field pass ran. A design above the limit with the field loss is rejected, also when its analytical figure passes |
 
-Cost of the field pass on the example below: 47 field solutions for 8 candidates in 11 s (about 0.25 s each).
+Cost of the field pass on the example below: 46 field solutions for 8 candidates in about 12 s (about 0.25 s each).
 The analytical figures (`copper_loss`, `total_loss`) stay in the result next to the field figures
 (`winding_loss_field`, `total_loss_field`, `inductance_field`, `data.field_check`, `field_turn_scan` per candidate).
 
@@ -63,34 +63,35 @@ current, 100 degC, litz 436 x 0.1 mm, forced cooling 40 W/m2/K at 40 degC ambien
 
 | Core | Material | Turns | Core volume | Total loss (field) |
 | --- | --- | --- | --- | --- |
-| ETD 54/28/19 | 3C94 | 12 | 36 cm3 | 22.9 W |
-| E 55/28/25 | 3C94 | 10 | 52 cm3 | 16.3 W |
+| E 42/21/20 | 3C94 | 12 | 23 cm3 | 22.4 W |
+| ETD 59/31/22 | 3C94 | 11 | 51 cm3 | 20.0 W |
 | E 70/33/32 | 3C94 | 8 | 102 cm3 | 13.1 W |
 | E 155/77/47 | 3C90 | 6 | 786 cm3 | 8.3 W |
 | E 210/125/64 | 3C90 | 4 | 2272 cm3 | 8.1 W |
 
-Three designs in 3C94 in detail (one core offered at a time):
+Three designs in 3C94 in detail (one core offered at a time; E 65/32/27 and ETD 59/31/22 with the manufacturer's
+Ae, le and Ve since 0.7.0, which moved these figures by at most 0.1 W):
 
 | Core | Turns: analytical choice -> field choice | Gap | Inductance, field / required | Winding loss, field (of which where the strand exceeds the skin depth) | Core loss, field | Total: analytical at these turns -> field | Surface |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | ETD 44/22/15 | 17 -> rejected | | | | | | 128 degC with the field loss, limit 110 degC |
-| ETD 59/31/22 | 14 -> 11 | 2.2 mm | 0.98 | 11.8 W (3.4 W) | 8.2 W | 12.0 W -> 20.0 W | 73 degC |
-| E 65/32/27 | 12 -> 9 | 2.0 mm | 0.96 | 8.7 W (2.5 W) | 5.8 W | 11.0 W -> 14.5 W | 60 degC |
+| ETD 59/31/22 | 14 -> 11 | 2.2 mm | 0.98 | 11.8 W (3.4 W) | 8.2 W | 11.9 W -> 20.0 W | 73 degC |
+| E 65/32/27 | 12 -> 9 | 2.0 mm | 0.97 | 8.7 W (2.5 W) | 5.9 W | 11.1 W -> 14.6 W | 60 degC |
 
 Effect of the winding position and of the strand on E 65/32/27, 3C94 (each row is a new turn choice):
 
 | Spacing from the leg | Strand | Turns | Gap | Winding loss (field) | Total (field) |
 | --- | --- | --- | --- | --- | --- |
-| 1.6 mm (default) | 0.1 mm | 9 | 2.0 mm | 8.7 W | 14.5 W |
-| 3 mm | 0.1 mm | 10 | 2.6 mm | 7.2 W | 11.2 W |
-| 5 mm | 0.1 mm | 11 | 3.4 mm | 6.3 W | 9.2 W |
-| 8 mm | 0.1 mm | 9 | 2.0 mm | 3.8 W | 9.9 W (turn counts above 9 are not accepted: field inductance more than 15 % high) |
+| 1.6 mm (default) | 0.1 mm | 9 | 2.0 mm | 8.7 W | 14.6 W |
+| 3 mm | 0.1 mm | 10 | 2.6 mm | 7.2 W | 11.3 W |
+| 5 mm | 0.1 mm | 11 | 3.4 mm | 6.3 W | 9.3 W |
+| 8 mm | 0.1 mm | 9 | 2.0 mm | 3.8 W | 10.0 W (turn counts above 9 are not accepted: field inductance more than 15 % high) |
 | 1.6 mm | 0.071 mm | 10 | 2.6 mm | 6.2 W | 10.2 W |
 | 5 mm | 0.05 mm | 12 | 4.3 mm | 3.3 W | 5.5 W (on the gap guard) |
 
 Strand choice at fixed design (the `strand_choice` entry): the highest significant harmonic of this current is
 the 9th (900 kHz, skin depth 0.079 mm), which gives a 0.071 mm strand. With it the winding loss of the selected
-E 65/32/27 design falls from 8.7 W to 5.0 W and the total from 14.5 W to 10.8 W; for ETD 59/31/22 from 11.8 W to
+E 65/32/27 design falls from 8.7 W to 5.0 W and the total from 14.6 W to 10.9 W; for ETD 59/31/22 from 11.8 W to
 6.6 W and 20.0 W to 14.8 W. About 40 % of the field winding loss of the default design is therefore the strand
 choice; the rest is the fringing field and falls with the spacing.
 
@@ -109,8 +110,8 @@ example design on the gap guard. Those designs, solved with the field model (3C9
   of 1.5 to 1.9. It fails for very large gaps (E 210/125/64 at 16.8 mm: field inductance 0.63 of the required
   value), which the inductance criterion of the field pass now excludes.
 - The analytical loss was about a third of the field total, because the omitted fringing loss was 8 to 16 times
-  the analytical copper loss. On E 65/32/27 the field total over the turn count is 26.8 W (6 turns), 15.5 W (8),
-  14.5 W (9), 14.9 W (10), 17.5 W (12): a minimum at 9 turns, where the analytical loss kept falling to 12.
+  the analytical copper loss. On E 65/32/27 the field total over the turn count is 27.1 W (6 turns), 15.6 W (8),
+  14.6 W (9), 15.0 W (10), 17.5 W (12): a minimum at 9 turns, where the analytical loss kept falling to 12.
 - With the mesh refined by a factor 2 in every direction the winding loss changes by about 1 % and the inductance
   by 0.5 to 1 %.
 - The core loss from the field is 0.5 to 0.6 of the analytical one at those large gaps. A reading, not checked
@@ -122,8 +123,8 @@ By the best figure each construction has:
 
 | Construction | Design | Total loss | What the figure rests on |
 | --- | --- | --- | --- |
-| Gapped ferrite, default layout | E 65/32/27, 3C94, 9 turns | 14.5 W | 2-D field solution |
-| Gapped ferrite, winding 5 mm from the leg | E 65/32/27, 3C94, 11 turns | 9.2 W | 2-D field solution |
+| Gapped ferrite, default layout | E 65/32/27, 3C94, 9 turns | 14.6 W | 2-D field solution |
+| Gapped ferrite, winding 5 mm from the leg | E 65/32/27, 3C94, 11 turns | 9.3 W | 2-D field solution |
 | Gapped ferrite, 5 mm and 0.05 mm strand | E 65/32/27, 3C94, 12 turns | 5.5 W | 2-D field solution, on the gap guard |
 | Powder ring without a gap | T 58/26/24, Kool Mu 26, 19 turns | 27.4 W | analytical only: manufacturer loss fit with units not confirmed, skin-effect-only copper loss, **no field check** |
 

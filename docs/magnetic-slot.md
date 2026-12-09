@@ -53,7 +53,7 @@ The transformer's core loss is the same at both points (same voltages), only the
 
 - The construction of a single-winding slot is not chosen for the caller: `inductor.construction` is required.
   The two constructions are not compared on one basis (different loss-model status, different omissions). For the
-  DAB series inductor the best figures are 14.5 W for a gapped ferrite on E 65/32/27 in the default layout (9.2 W
+  DAB series inductor the best figures are 14.6 W for a gapped ferrite on E 65/32/27 in the default layout (9.3 W
   with the winding 5 mm from the leg), from a 2-D field solution, and 27.4 W for an ungapped powder ring, from an
   analytical estimate with no field check (`docs/gapped-ferrite-inductor.md`).
 - Powder materials are not ranked against each other (one material per request): the units of the manufacturer

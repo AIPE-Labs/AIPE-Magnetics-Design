@@ -1,4 +1,4 @@
-"""Deprecated v0.2 import name ``aipe_magnetics`` (compatibility shim, removed in 0.7).
+"""Deprecated v0.2 import name ``aipe_magnetics`` (compatibility shim; removed not before 0.8.0, and only after AIPE-Workflows has released a version that no longer imports it).
 
 AIPE Magnetics 0.2.0 shipped one package. In 0.3.0 it is split into ``aipe_magnetics_database``
 (AIPE-Magnetics-Database: data, schema, catalogue, importers) and ``aipe_magnetics_design``
@@ -65,7 +65,7 @@ class _AliasFinder(importlib.abc.MetaPathFinder):
         new = resolve(fullname)
         if importlib.util.find_spec(new) is None:
             return None
-        warnings.warn(f"'{fullname}' is deprecated since 0.3.0 and will be removed in 0.7; import '{new}' instead", DeprecationWarning, stacklevel=2)
+        warnings.warn(f"'{fullname}' is deprecated since 0.3.0 and will be removed not before 0.8.0, and only after AIPE-Workflows no longer imports it; import '{new}' instead", DeprecationWarning, stacklevel=2)
         module = importlib.import_module(new)
         has_children = any(old.startswith(fullname + ".") for old in ALIASES)
         return importlib.util.spec_from_loader(fullname, _AliasLoader(new), is_package=hasattr(module, "__path__") or has_children)

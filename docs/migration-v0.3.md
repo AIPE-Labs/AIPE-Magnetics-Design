@@ -17,7 +17,7 @@ Dependency direction: **Design -> Database**. The Database never imports Design.
 ## Install order
 
 ```sh
-pip install "aipe-magnetics-design @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Design.git@v0.6.1"
+pip install "aipe-magnetics-design @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Design.git@v0.7.0"
 ```
 
 Uninstall the old `aipe-magnetics` 0.2 distribution first (`pip uninstall aipe-magnetics`); it owned the
@@ -41,7 +41,8 @@ Uninstall the old `aipe-magnetics` 0.2 distribution first (`pip uninstall aipe-m
 
 With `aipe-magnetics-design` installed, `import aipe_magnetics.<module>` still works: a meta-path finder
 maps each v0.2 module path to the 0.3 module object (identical classes and functions) and emits a
-`DeprecationWarning` naming the new path. The shim will be removed in 0.7 (0.3.0 announced 0.5, 0.5.0 announced 0.6; it is kept because 0.6.0 adds capabilities and removes nothing).
+`DeprecationWarning` naming the new path. The shim will be removed not before 0.8.0, and only after AIPE-Workflows
+has released a version that no longer imports it (earlier releases announced 0.5, 0.6 and 0.7; none removed it).
 
 ## Behaviour changes
 

@@ -1,13 +1,44 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 — 2026-12-08
+
+### Added
+
+- Manifest blocks `quickstart` and `tasks` (AIPE-Registry v0.3.0 and later). `quickstart` names the install line, the
+  self-test (`aipe-magnetics-design verify --check-bundled`, about 10 s; a bare install reports two checks as
+  not run and exits 0), the first command (`aipe-magnetics-design demo dab-10kw`) and the MCP command. Each was
+  run from a fresh virtual environment in an empty directory before release. `tasks` maps four user tasks to
+  capabilities; the new capability id `magnetics-slot-design` names the slot entry.
+
+- Effective parameters from dimensions for PM, PQ, ER and EQ cores (computed, not designed: no winding layout).
+  PM and PQ follow the OpenMagnetics MKF implementation of IEC 60205; ER and EQ use the ETD sections. Compared
+  with twelve Ferroxcube product sheets (transcribed by an AIPE agent session on 2026-12-06, awaiting owner review;
+  kept in `geometry/reference_points.py` for validation only). PM: effective length 8 to 11 % high on all five
+  sizes (systematic, cause not found), area within 1.2 % on four sizes. PQ: two of three sizes within 5 %,
+  PQ 35/35 up to 15 % off; two dimensions the formula needs are not stored and are replaced by the reference's
+  proportions. ER: length within 1 %, area up to 5.5 % high. EQ: within 3.2 %. The PM angle is read in degrees from
+  the Database (0.4.1 and later) and is never scaled.
+- Every derived core carries a machine-readable accuracy statement (`derivation["accuracy"]`): per quantity the
+  source of the value, the number of reference cores the formula was compared on and the largest deviation
+  observed, with every single deviation. For a computed PM core: five points, effective length +7.9 % to +10.6 %.
 
 ### Changed
 
+- Where the Database stores manufacturer effective parameters for a core, the design view uses them also when the
+  core is addressed as a MAS shape of the same name (E 65/32/27, E 70/33/32, ETD 59/31/22, U 93/76/30, PM 87/70);
+  the values computed from the dimensions are reported as `computed_comparison` only. Design-view results on these
+  five cores move by up to 0.2 W: the 10 kW DAB search now selects E 70/33/32, N87, 20 : 10 at 31.0 W, 0.2 W ahead
+  of 3C90 on E 65/32/27 (before: the reverse order, 0.1 W apart; the result reports `selection_not_resolved` in
+  both cases).
+- The `aipe_magnetics` import shim stays. Its removal is announced as "not before 0.8.0, and only after
+  AIPE-Workflows has released a version that no longer imports it" (0.6.0 had announced 0.7).
+- CI validates the manifest with AIPE-Registry v0.3.1 (before: v0.2.1), together with the AIPE-Core and Database
+  manifests only. v0.3.1 accepts a `next` id that the pinned Registry indexes; v0.3.0 reported it as an error.
 - CI: the macOS tests run in their own workflow (`ci-macos.yml`, same steps and pins, one Python version), approved
   by the repository owner. `ci.yml` (Linux and Windows) alone decides merges and triggers the release. Reason: a
   macOS job cancelled for lack of a runner failed the whole run three times and held two releases and one merge.
   A test checks that the two workflows run the same commands with the same pins.
+
 
 ## 0.6.1 — 2026-12-04
 

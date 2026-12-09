@@ -15,7 +15,7 @@ The numbers below were produced with AIPE-Magnetics-Database v0.4.0.
 | Bsat points, initial permeability, density, Curie temperature, resistivity | stored in the Database, read through `material_view` |
 | Core-loss model | the record a source published (OpenMagnetics MAS Steinmetz form; manufacturer curve fits for powder cores), or AIPE's typed Steinmetz sets where the Database has them (10 materials) |
 | Core dimensions | stored in the Database (`core_view`), nominal or as a tolerance range |
-| Effective parameters Ae, le, Ve | datasheet values for the five curated cores; for every other core **computed here** from the dimensions |
+| Effective parameters Ae, le, Ve | manufacturer values wherever the Database stores them for the core (five cores today, also when the core is addressed as a MAS shape of the same name); for every other core **computed here** from the dimensions |
 | Coil former (window, mean turn length) | datasheet for the curated cores; otherwise **assumed here** |
 
 The Database computes nothing. Code: `aipe_magnetics_design.design_view` (the seam),
@@ -138,8 +138,23 @@ used for this check):
 | E 70/33/32 | five tolerance ranges, midpoint | +0.6 % | 0.0 % | +0.4 % | -4.7 % .. +4.7 % |
 | ETD 59/31/22 | six tolerance ranges, midpoint | +1.7 % | 0.0 % | +1.6 % | -11.0 % .. +10.2 % |
 | U 93/76/30 (pair UU 93/152/30) | four nominal; window width has a minimum only, which is used | -0.9 % | +2.8 % | +2.1 % | none (no two-sided range) |
+| PM 87/70 | eight tolerance ranges, midpoint; slot width G has a minimum only, which is used; alpha 90 degrees | **+9.9 %** | -0.2 % | **+9.5 %** | -5.3 % .. +5.3 % |
+
+Further families compared with manufacturer sheets that are not stored in the Database: see the PM / PQ / ER / EQ
+table below.
 
 The ring-core formula reproduces the Princeton MagNet N87 toroid (Ae 82.6 mm2, le 82.06 mm).
+
+### Machine-readable accuracy
+
+Every derived core carries `derivation["accuracy"]`: per quantity (`effective_area`, `effective_length`,
+`effective_volume`, `minimum_area`) the fields `value_source` (`manufacturer_datasheet` or
+`computed_from_dimensions`), `reference_points` (number of cores with manufacturer values the formula of that
+family was compared on; 0 = not compared with any reference), `reference_cores`, `largest_observed_deviation`
+(computed / datasheet - 1; `null` when nothing was compared) and `note`. A consumer can refuse a quantity on
+these fields without reading a sentence. For a computed PM core: five reference points, effective length
+`largest_observed_deviation` +0.106 with every `observed_deviations` entry above +0.07, note "systematic; cause not
+found". PQ has three points, ER and EQ two each. `compared_with` names the source and its review status.
 
 What remains unvalidated:
 
@@ -150,7 +165,32 @@ What remains unvalidated:
 - A dimension published with one bound only (for example the window width of U cores: minimum only) is taken at
   that bound. For a window minimum this is the maximum-ferrite case: Ae errs high, which is the unsafe side for
   saturation, and no tolerance span can be stated. The result says which letters were treated this way.
-- PM (one of the five datasheet cores), EQ, PQ, RM, EFD and the planar families are not implemented.
+- PM, PQ, ER and EQ shapes are computed (5, 36 of 38, 21 and 48 shapes) and **not designed**: there is no winding
+  layout or coil former for them, so no search offers them. PM and PQ take their section terms from the
+  OpenMagnetics MKF implementation of IEC 60205; ER and EQ use the ETD sections. They were compared with twelve
+  Ferroxcube product sheets, read on 2026-12-06 by an AIPE agent session and **awaiting owner review**
+  (`geometry/reference_points.py`; the values are used for validation only and are not in the Database):
+
+  | Family | Reference cores | le | Ae | Ve | Minimum area |
+  | --- | --- | --- | --- | --- | --- |
+  | PM | 50/39, 62/49, 74/59, 87/70, 114/93 | **+7.9 % to +10.6 %** | -5.9 % (50/39), others -1.2 % to -0.2 % | +4.4 % to +9.5 % | 0.0 % to +1.0 % |
+  | PQ | 26/25, 35/35, 50/50 | -0.6 %, **-7.4 %**, +0.5 % | +3.5 %, **-9.0 %**, +1.8 % | +2.6 %, **-15.4 %**, +2.1 % | +4.7 %, -0.2 %, +0.1 % |
+  | ER | 28/17/11, 42/22/15 | -0.7 %, +0.5 % | +5.5 %, +1.6 % | +4.8 %, +2.3 % | 0.0 %, -2.3 % |
+  | EQ | 30, 25 | +1.5 %, +2.9 % | +0.4 %, +0.4 % | +1.9 %, +3.2 % | 0.0 %, 0.0 % |
+
+  - PM: the effective length is 8 to 11 % high on every size. The deviation is systematic; its cause is not
+    found (the sheets print no calculation method). Flux density from Ae is usable on four of five sizes; core
+    volume and magnetising inductance are off by up to 10 %. The stored angle `alpha` is in degrees and is passed
+    on as it is; the slot width G is published as a minimum only and used at that bound.
+  - PQ: the reference needs two dimensions (J, L) that are not stored and replaces them by proportions it describes
+    as derived from PQ drawings; that approximation is taken over. PQ 35/35 is far off. The stored dimensions of
+    all three sizes differ from the sheets (overall length by about 1 mm), so the comparison mixes formula error
+    with a difference in dimensions. Two shapes lack G and are not computed.
+  - A deviation here compares the formula at the Database's dimensions with one manufacturer's sheet; where the
+    two disagree on a dimension the point says less about the formula. The differences found are listed in
+    `reference_points.DIMENSION_DIFFERENCES` for the Database.
+  - Not reached: the TDK Electronics sheets (the site refuses automated clients), so there is one manufacturer.
+- RM, EP, P, EFD, EC and the planar families are not implemented.
 - E and ETD cores are designed (ETD on the generic layer stack with an assumed round former: usable window
   391 mm2 against 366 mm2 and mean turn 107.7 mm against 106.1 mm on the TDK coil former of ETD 59/31/22).
   U and ring cores are computed but not designed: there is no winding layout for them yet.
@@ -164,17 +204,18 @@ What remains unvalidated:
 | Search | Materials | Cores | Selected | Total loss |
 | --- | --- | --- | --- | --- |
 | catalogue (default) | 10 listed, 3 evaluable | 5 | E 70/33/32, N87, 20 : 10 | 34.9 W |
-| view, N87 only, typed sets (same loss parameters as the catalogue) | 1 | 106 E shapes, 29 offered in N87 | E 70/33/32, N87, 20 : 10 | 34.8 W |
-| view, N87 only, published record | 1 | same | E 70/33/32, N87, 20 : 10 | 31.1 W |
-| view, all materials, published records (the rule) | 108 listed, 70 evaluable | 106 E shapes, 171 offered pairs, 30 in detail | E 65/32/27, 3C90, 22 : 11 | 31.0 W |
+| view, N87 only, typed sets (same loss parameters as the catalogue) | 1 | 106 E shapes, 29 offered in N87 | E 70/33/32, N87, 20 : 10 | 34.7 W |
+| view, N87 only, published record | 1 | same | E 70/33/32, N87, 20 : 10 | 31.0 W |
+| view, all materials, published records (the rule) | 108 listed, 70 evaluable | 106 E shapes, 171 offered pairs, 30 in detail | E 70/33/32, N87, 20 : 10 | 31.0 W |
 
 Reading:
 
-- With the same loss parameters the view reproduces the catalogue design to 0.3 %: the computed core parameters
-  are consistent with the datasheet ones.
+- With the same loss parameters the view reproduces the catalogue design to 0.5 %. Since 0.7.0 the view uses the
+  manufacturer's Ae, le and Ve for E 70/33/32 and E 65/32/27 (the computed ones are reported as a comparison), so
+  what remains different is the coil former, which is generic in the view.
 - The two loss descriptions of N87 differ by 19 % in core loss for this design (15.5 W published, 19.2 W typed).
-- Over the whole view the five leading candidates are within 5 % of each other (31.0 to 32.3 W: 3C90, N87, 3C94
-  and Cosmo CF297 on E 65/32/27 and E 70/33/32), which is less than the difference between the loss descriptions.
+- Over the whole view the five leading candidates are within 5 % of each other (31.0 to 32.5 W: N87, 3C90, 3C94
+  and Cosmo CF297 on E 70/33/32 and E 65/32/27; N87 on E 70/33/32 leads 3C90 on E 65/32/27 by 0.2 W), which is less than the difference between the loss descriptions.
   The result reports `selection_not_resolved`. The honest statement is: several ferrites on these two cores are
   equivalent within what the data can tell.
 - Turns are set by the loss ceiling here, not by the flux limit, so sizing at the smallest Ae does not change them

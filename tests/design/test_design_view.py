@@ -47,9 +47,14 @@ def test_computed_effective_parameters_agree_with_the_datasheet_cores(shape):
     import aipe_magnetics_database.api as db
     shape_id = next(row["id"] for row in db.list_core_views(query=shape, kind="shapes", limit=20) if row["name"] == shape)
     computed, derivation = dv.derived_core(shape_id)
-    assert derivation["effective_parameters"] == "computed_from_dimensions" and derivation["tolerance_rule"] == "midpoint"
+    # the manufacturer values are used for a shape that has them; the computed ones are kept as a comparison
+    assert derivation["effective_parameters"] == "datasheet" and derivation["tolerance_rule"] == "midpoint"
+    assert derivation["datasheet_record"] == datasheet_id
     for quantity in ("effective_area", "effective_length", "effective_volume"):
-        assert getattr(computed, quantity) == pytest.approx(getattr(reference, quantity), rel=tolerance), quantity
+        assert getattr(computed, quantity) == getattr(reference, quantity), quantity
+        item = derivation["computed_comparison"][quantity]
+        assert item["computed"] == pytest.approx(getattr(reference, quantity), rel=tolerance), quantity
+        assert derivation["accuracy"][quantity]["value_source"] == "manufacturer_datasheet"
     assert computed.has_e_geometry() and computed.bobbin_window_area < computed.window_area
     assert derivation["tolerance_span"]["relative_to_rule"]["effective_area"]["min"] < 0 < derivation["tolerance_span"]["relative_to_rule"]["effective_area"]["max"]
     assert "generic former" in derivation["coil_former"]["note"]
@@ -65,7 +70,8 @@ def test_same_material_gives_the_same_dab_design_from_the_catalogue_and_from_the
     assert best_v["total_loss_W"] == pytest.approx(best_c["total_loss_W"], rel=0.01)
     assert best_v["flux_density_peak_T"] == pytest.approx(best_c["flux_density_peak_T"], rel=0.01)
     # the view result states what the catalogue result did not need to
-    assert view.data["core_derivation"]["effective_parameters"] == "computed_from_dimensions"
+    assert view.data["core_derivation"]["effective_parameters"] == "datasheet"          # E 70/33/32 has manufacturer values
+    assert "not used" in next(a.statement for a in view.assumptions if a.id == "core_effective_parameters")
     ids = {a.id for a in view.assumptions}
     assert {"screening", "core_effective_parameters", "core_dimension_tolerance", "coil_former"} <= ids
     assert view.data["search"]["core_shapes_with_parameters"] >= 100 and catalogue.data["search"]["cores_listed"] == 5
@@ -181,3 +187,64 @@ def test_screening_band_is_checked_in_the_run_and_widened_when_it_does_not_hold(
     assert after["pairs_kept"] > within_narrow and any(w.code == "screening_band_widened" for w in narrow.warnings)
     assert f"the best {after['pairs_kept']} were evaluated" in next(a.statement for a in narrow.assumptions if a.id == "screening")
     assert [c["id"] for c in narrow.data["candidates"][:3]] == [c["id"] for c in normal.data["candidates"][:3]]
+
+
+def test_pm_angle_is_passed_in_degrees_and_new_families_are_computed():
+    """PM: the stored angle (degrees) reaches the formula unscaled; G is used at its only published bound. PQ / ER / EQ compute."""
+    pm = next(i for i in dv.view_shape_ids("pm") if dv.derived_core(i)[0].name == "PM 87/70")
+    core, derivation = dv.derived_core(pm)
+    assert derivation["dimensions_m"]["alpha_deg"] == 90.0 and derivation["dimension_basis"]["alpha_deg"] == "stored angle (degrees)"
+    assert "only the minimum is published" in derivation["dimension_basis"]["G"]
+    assert core.effective_area == pytest.approx(910e-6, rel=0.01)                  # datasheet of the curated PM 87/70
+    # the manufacturer values of PM 87/70 are used; the computed ones are the comparison, and they show the known deviation
+    assert derivation["effective_parameters"] == "datasheet" and core.effective_length == pytest.approx(146e-3)
+    assert derivation["computed_comparison"]["effective_length"]["relative_deviation"] == pytest.approx(0.099, abs=0.01)
+    assert derivation["accuracy"]["effective_length"]["value_source"] == "manufacturer_datasheet"
+    other = next(i for i in dv.view_shape_ids("pm") if dv.derived_core(i)[0].name == "PM 62/49")
+    core, derivation = dv.derived_core(other)
+    assert derivation["dimensions_m"]["alpha_deg"] == 120.0 and "systematic; cause not found" in derivation["validation"]
+    # machine-readable: a consumer can refuse le and Ve of a computed PM core without reading a sentence
+    accuracy = derivation["accuracy"]
+    assert accuracy["effective_length"]["reference_points"] == 5
+    assert accuracy["effective_length"]["largest_observed_deviation"] == pytest.approx(0.106)
+    assert min(accuracy["effective_length"]["observed_deviations"]) > 0.07          # high on every size: systematic
+    assert accuracy["effective_area"]["largest_observed_deviation"] == pytest.approx(-0.059)
+    assert accuracy["effective_volume"]["largest_observed_deviation"] > 0.05 and "cause not found" in accuracy["effective_length"]["note"]
+    assert "awaiting owner review" in accuracy["effective_length"]["compared_with"]
+    for family, minimum in (("pq", 30), ("er", 20), ("eq", 40)):
+        computed = 0
+        for shape in dv.view_shape_ids(family):
+            try:
+                core, derivation = dv.derived_core(shape)
+            except Exception:  # noqa: BLE001 - a shape without the needed letters is reported by the caller, counted here
+                continue
+            computed += 1
+            assert core.effective_area > 0 and "awaiting owner review" in derivation["validation"]
+            assert all(item["reference_points"] >= 2 for item in derivation["accuracy"].values())
+            assert core.bobbin_window_area is None                                  # computed, not designed: no winding layout
+        assert computed >= minimum
+
+
+def test_reference_points_reproduce_the_recorded_deviations():
+    """The deviations stored with the reference points are what the formulas give at the Database dimensions today."""
+    import aipe_magnetics_database.api as db
+
+    from aipe_magnetics_design.geometry import effective as ef
+    from aipe_magnetics_design.geometry import reference_points as rp
+    quantities = {"effective_length": ("le", 1e3), "effective_area": ("Ae", 1e6), "effective_volume": ("Ve", 1e9), "minimum_area": ("Amin", 1e6)}
+    seen: dict[str, int] = {}
+    for point in rp.REFERENCE_POINTS:
+        family = point["family"]
+        index = seen.get(family, 0)
+        seen[family] = index + 1
+        row = next(r for r in db.list_core_views(family=family, kind="shapes", limit=1000) if r["name"] == point["database_shape"])
+        dims = db.core_view(row["id"])["quantities"]["dimensions"]
+        values, _basis = ef.resolve_dimensions(ef.required_letters(family), dims.get("nominal") or {}, dims.get("tolerance_range") or {})
+        if family == "pm":
+            values["alpha_deg"] = dims["angles_deg"]["alpha"]
+        computed = ef.effective_parameters(family, values)
+        for name, (key, scale) in quantities.items():
+            deviation = getattr(computed, name) * scale / point[key] - 1.0
+            assert deviation == pytest.approx(rp.OBSERVED[family][name][index], abs=0.0006), (point["core"], name)
+    assert seen == {family: item["points"] for family, item in rp.OBSERVED.items()}
+    assert rp.SOURCE["review_status"] == "awaiting owner review" and len(rp.DIMENSION_DIFFERENCES) >= 4

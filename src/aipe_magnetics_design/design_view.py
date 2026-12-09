@@ -27,6 +27,7 @@ from aipe_magnetics_database.common.errors import DataNotFoundError, OutOfDomain
 from aipe_magnetics_database.common.results import SourceReference
 from aipe_magnetics_design.data_access import CoreData, LossEvaluator
 from aipe_magnetics_design.geometry import effective as ef
+from aipe_magnetics_design.geometry import reference_points as rp
 from aipe_magnetics_design.models.empirical.published_loss import (ARCHITECTURES, ManufacturerLossEvaluator,
                                                                   PublishedLossEvaluator, evaluator_from_models)
 
@@ -36,13 +37,26 @@ E_OUTLINE = {"A": "length_a", "B": "height_b_half", "C": "depth_c", "D": "window
 #: Coil former assumed for a core whose source publishes no coil-former data (the defaults of ``geometry.ecore.BobbinSpec``).
 BOBBIN_ASSUMPTION = {"leg_clearance_m": 0.3e-3, "tube_thickness_m": 1.3e-3, "flange_thickness_m": 1.7e-3, "outer_clearance_m": 0.5e-3}
 _SOURCE_KINDS = ("datasheet", "publication", "repository", "dataset", "standard", "measurement_record")
+#: Status of the reference points that were read from manufacturer sheets for validation.
+REFERENCE_STATUS = ("Reference values transcribed from the manufacturer's product sheets by an AIPE agent session on 2026-12-06; "
+                    "awaiting owner review.")
 #: What the computed effective parameters of each family have been checked against (stated in every result that uses them).
 VALIDATION = {
     "e": "checked against the datasheet only for E 65/32/27 and E 70/33/32 (within 1 %); other shapes are unvalidated",
     "etd": "checked against the datasheet only for ETD 59/31/22 (Ae 0.0 %, le +1.7 %, Ve +1.6 %); other shapes are unvalidated",
     "u": "checked against the datasheet only for U 93/76/30 (pair UU 93/152/30: le -0.9 %, Ae +2.8 %, Ve +2.1 %, with the window width "
          "at its only published bound); other shapes are unvalidated",
-    "t": "closed form for a rectangular ring, reproduces one published ring core; coating and edge radii ignored"}
+    "t": "closed form for a rectangular ring, reproduces one published ring core; coating and edge radii ignored",
+    "er": "the ETD sections; compared with two Ferroxcube sheets (ER 28/17/11, ER 42/22/15): le within 1 %, Ae +5.5 % / +1.6 %, Ve +4.8 % / "
+          "+2.3 %; other shapes are unvalidated. " + REFERENCE_STATUS,
+    "eq": "the ETD sections; compared with two Ferroxcube sheets (EQ 30, EQ 25): le +1.5 % / +2.9 %, Ae +0.4 %, Ve +1.9 % / +3.2 %; other "
+          "shapes are unvalidated. " + REFERENCE_STATUS,
+    "pm": "compared with five Ferroxcube sheets (PM 50/39 to PM 114/93): le +7.9 % to +10.6 % on every size (systematic; cause not found), "
+          "Ve +4.4 % to +9.5 %, Ae within 1.2 % on four sizes and -5.9 % on PM 50/39, minimum area within 1 %; the slot width G is "
+          "published as a minimum only and used at that bound. " + REFERENCE_STATUS + " " + ef.PM_PQ_FORM_BASIS,
+    "pq": "compared with three Ferroxcube sheets: PQ 26/25 and PQ 50/50 within 5 % (le -0.6 % / +0.5 %, Ae +3.5 % / +1.8 %), PQ 35/35 "
+          "le -7.4 %, Ae -9.0 %, Ve -15.4 %; the stored dimensions differ from the sheets; " + ef.PQ_APPROXIMATION + ". "
+          + REFERENCE_STATUS + " " + ef.PM_PQ_FORM_BASIS}
 TYPED_SETS_STATUS = "fitted by AIPE to source data (typed Steinmetz parameter sets with ranges and fit metrics)"
 
 
@@ -208,7 +222,68 @@ def _datasheet_core(view: Mapping[str, Any]) -> tuple[CoreData, dict[str, Any]]:
         mean_turn_length=_si(window.get("mean_turn_length")), mass=_si((quantities.get("mass") or {}).get("value")),
         dimensions={k: v for k, v in dims.items() if v is not None}, material_refs=tuple(m for m in materials if m),
         air_gap_options=(), sources=_sources(view.get("provenance") or {}))
-    return core, {"effective_parameters": "datasheet", "data_class": eff.get("data_class") or quantities["effective_parameters"].get("data_class")}
+    return core, {"effective_parameters": "datasheet", "data_class": eff.get("data_class") or quantities["effective_parameters"].get("data_class"),
+                  "accuracy": {name: {"value_source": "manufacturer_datasheet", "record": view["id"], "reference_points": None,
+                                      "largest_observed_deviation": None, "note": "stored manufacturer value, not computed"}
+                               for name in ACCURACY_QUANTITIES}}
+
+
+ACCURACY_QUANTITIES = ("effective_area", "effective_length", "effective_volume", "minimum_area")
+#: Shape names whose manufacturer record carries another name (the datasheet describes the pair).
+_DATASHEET_ALIASES = {"U 93/76/30": "UU 93/152/30"}
+#: What the computed quantities of each family were compared with: ``(reference cores, largest deviation per quantity, note)``.
+#: The deviations are those of docs/design-view.md; ``None`` means the quantity was not compared.
+_COMPARISONS: dict[str, tuple[tuple[str, ...], dict[str, float | None], str | None]] = {
+    "e": (("E 65/32/27", "E 70/33/32"), {"effective_area": 0.004, "effective_length": 0.006, "effective_volume": 0.004, "minimum_area": 0.003}, None),
+    "etd": (("ETD 59/31/22",), {"effective_area": 0.000, "effective_length": 0.017, "effective_volume": 0.016, "minimum_area": -0.005}, None),
+    "u": (("U 93/76/30",), {"effective_area": 0.028, "effective_length": -0.009, "effective_volume": 0.021, "minimum_area": 0.000},
+          "window width used at its only published bound"),
+}
+
+
+def accuracy(family: str) -> dict[str, dict[str, Any]]:
+    """Per derived quantity: what the computed value of this family was compared with and the largest deviation observed.
+
+    ``reference_points`` is the number of cores with manufacturer values the formula was checked on (0: not compared
+    with any reference); ``largest_observed_deviation`` is relative (computed / datasheet - 1) and ``None`` when
+    nothing was compared. A consumer can refuse a quantity on these two fields without reading prose.
+    """
+    if family == "t":
+        return {name: {"value_source": "computed_from_dimensions", "compared_with": "one published ring core (MagNet N87 ring: Ae, le)",
+                       "reference_points": 1 if name in ("effective_area", "effective_length") else 0,
+                       "largest_observed_deviation": 0.0 if name in ("effective_area", "effective_length") else None,
+                       "note": None if name in ("effective_area", "effective_length") else "not compared with any reference"}
+                for name in ACCURACY_QUANTITIES}
+    if family in rp.OBSERVED:
+        cores = [point["core"] for point in rp.REFERENCE_POINTS if point["family"] == family]
+        return {name: {"value_source": "computed_from_dimensions",
+                       "compared_with": f"{rp.SOURCE['manufacturer']} product sheets, transcribed by an AIPE agent session on "
+                                        f"{rp.SOURCE['read_on']}; {rp.SOURCE['review_status']}",
+                       "reference_points": rp.OBSERVED[family]["points"], "reference_cores": cores,
+                       "largest_observed_deviation": rp.largest(family, name), "observed_deviations": list(rp.OBSERVED[family][name]),
+                       "note": rp.NOTES[family]} for name in ACCURACY_QUANTITIES}
+    cores, deviations, note = _COMPARISONS.get(family, ((), {}, None))
+    out = {}
+    for name in ACCURACY_QUANTITIES:
+        deviation = deviations.get(name)
+        compared = deviation is not None
+        out[name] = {"value_source": "computed_from_dimensions",
+                     "compared_with": "manufacturer datasheet values stored in the Database" if compared else None,
+                     "reference_points": len(cores) if compared else 0, "reference_cores": list(cores) if compared else [],
+                     "largest_observed_deviation": deviation,
+                     "note": (note if compared else "not compared with any reference")}
+    return out
+
+
+@lru_cache(maxsize=256)
+def _manufacturer_parameters(name: str) -> tuple[str, dict[str, float | None]] | None:
+    """``(record id, values)`` of a Database core record that stores manufacturer effective parameters under this shape name."""
+    wanted = _DATASHEET_ALIASES.get(name, name)
+    for row in _api().list_core_views(query=wanted, kind="all", has=["effective_parameters"], limit=20):
+        if row.get("name") == wanted:
+            eff = _api().core_view(row["id"])["quantities"]["effective_parameters"].get("values") or {}
+            return row["id"], {key: _si(eff.get(key)) for key in ACCURACY_QUANTITIES}
+    return None
 
 
 @lru_cache(maxsize=4096)
@@ -224,6 +299,11 @@ def _derived(core_id: str, rule: str) -> tuple[CoreData, dict[str, Any]]:
         raise DataNotFoundError(f"{view['id']} stores no dimensions ({dims.get('reason') or dims.get('status')})")
     ranges = dims.get("tolerance_range") or {}
     values, basis = ef.resolve_dimensions(letters, dims.get("nominal") or {}, ranges, rule)
+    if family == "pm":
+        # the angle is stored in degrees next to the lengths; it is passed on as it is (never scaled like a length)
+        angle = (dims.get("angles_deg") or {}).get("alpha")
+        values["alpha_deg"] = float(angle) if angle is not None else ef.PM_ALPHA_DEFAULT_DEG
+        basis["alpha_deg"] = "stored angle (degrees)" if angle is not None else f"not stored; {ef.PM_ALPHA_DEFAULT_DEG:g} degrees assumed"
     parameters = ef.effective_parameters(family, values)
     span = ef.tolerance_span(family, values, ranges, basis)
     derivation: dict[str, Any] = {
@@ -264,10 +344,28 @@ def _derived(core_id: str, rule: str) -> tuple[CoreData, dict[str, Any]]:
                                      "so window fill and mean turn length are estimates"}
     shape = view.get("shape") or {}
     materials = tuple(m.get("canonical") or m.get("record") for m in quantities["material"].get("materials") or [])
+    used = {"effective_area": parameters.effective_area, "effective_length": parameters.effective_length,
+            "effective_volume": parameters.effective_volume, "minimum_area": parameters.minimum_area}
+    stored = _manufacturer_parameters(view["name"])
+    derivation["accuracy"] = accuracy(family)
+    if stored is not None:
+        # the manufacturer's values are used; the computed ones are kept only as a comparison
+        record_id, values_stored = stored
+        derivation["effective_parameters"] = "datasheet"
+        derivation["datasheet_record"] = record_id
+        derivation["computed_comparison"] = {
+            name: {"computed": used[name], "datasheet": values_stored[name], "relative_deviation": used[name] / values_stored[name] - 1.0}
+            for name in used if values_stored.get(name)}
+        used = {name: (values_stored.get(name) or value) for name, value in used.items()}
+        derivation["accuracy"] = {name: {"value_source": "manufacturer_datasheet", "record": record_id, "reference_points": None,
+                                         "largest_observed_deviation": None, "note": "stored manufacturer value, not computed"}
+                                  for name in ACCURACY_QUANTITIES}
+        derivation["validation"] = (f"manufacturer values of the Database record {record_id} are used; the values computed from the "
+                                    "dimensions are reported in computed_comparison only")
     core = CoreData(
         id=view["id"], name=view["name"], shape=family.upper(), part_number=view.get("part_number"),
-        effective_area=parameters.effective_area, effective_length=parameters.effective_length,
-        effective_volume=parameters.effective_volume, minimum_area=parameters.minimum_area, window_area=window_area,
+        effective_area=used["effective_area"], effective_length=used["effective_length"],
+        effective_volume=used["effective_volume"], minimum_area=used["minimum_area"], window_area=window_area,
         bobbin_window_area=bobbin_area, mean_turn_length=mean_turn, mass=None, dimensions=outline,
         material_refs=tuple(m for m in materials if m), air_gap_options=(), sources=_sources(view.get("provenance") or {}))
     if shape:
@@ -312,5 +410,5 @@ def shapes_offered_in(material_name: str, family: str = "e") -> set[str]:
         offset += 1000
 
 
-__all__ = ["BOBBIN_ASSUMPTION", "E_OUTLINE", "ManufacturerLossEvaluator", "PublishedLossEvaluator", "TYPED_SETS_STATUS", "ViewMaterial", "available", "derived_core", "shapes_offered_in",
+__all__ = ["ACCURACY_QUANTITIES", "BOBBIN_ASSUMPTION", "E_OUTLINE", "ManufacturerLossEvaluator", "PublishedLossEvaluator", "TYPED_SETS_STATUS", "ViewMaterial", "accuracy", "available", "derived_core", "shapes_offered_in",
            "view_material", "view_material_ids", "view_shape_ids"]

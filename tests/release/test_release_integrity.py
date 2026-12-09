@@ -86,12 +86,13 @@ def test_registry_reference_validator_accepts_repository_manifest():
     for path in (script, *others):
         if not path.is_file():
             pytest.fail(f"ecosystem checkout incomplete: {path} not found")
-    # the manifest set must include both declared dependencies (aipe.core, aipe.magnetics-database)
+    # the manifest set must include both declared dependencies (aipe.core, aipe.magnetics-database); the Registry ids that
+    # tasks name as next steps are checked by the validator against the pinned Registry's own index (v0.3.1 and later)
     result = subprocess.run([sys.executable, str(script), *map(str, others), str(ROOT / "aipe.yaml")], capture_output=True, text=True)
     assert result.stdout.strip(), result.stderr
     payload = json.loads(result.stdout)
     assert payload["manifest_count"] == 3
-    errors = [item for item in payload["diagnostics"] if item["id"] == "aipe.magnetics-design" and item["severity"] == "error"]
+    errors = [item for item in payload["diagnostics"] if item["severity"] == "error"]
     assert errors == [] and result.returncode == 0, payload["diagnostics"]
 
 

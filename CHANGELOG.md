@@ -4,7 +4,7 @@
 
 ### Added
 
-- Manifest blocks `quickstart` and `tasks` (AIPE-Registry v0.3.0). `quickstart` names the install line, the
+- Manifest blocks `quickstart` and `tasks` (AIPE-Registry v0.3.0 and later). `quickstart` names the install line, the
   self-test (`aipe-magnetics-design verify --check-bundled`, about 10 s; a bare install reports two checks as
   not run and exits 0), the first command (`aipe-magnetics-design demo dab-10kw`) and the MCP command. Each was
   run from a fresh virtual environment in an empty directory before release. `tasks` maps four user tasks to
@@ -32,8 +32,8 @@
   both cases).
 - The `aipe_magnetics` import shim stays. Its removal is announced as "not before 0.8.0, and only after
   AIPE-Workflows has released a version that no longer imports it" (0.6.0 had announced 0.7).
-- CI validates the manifest with AIPE-Registry v0.3.0 (before: v0.2.1). The release test also passes the
-  Registry's snapshots of the packages named as `next` steps, since the validator checks those ids.
+- CI validates the manifest with AIPE-Registry v0.3.1 (before: v0.2.1), together with the AIPE-Core and Database
+  manifests only. v0.3.1 accepts a `next` id that the pinned Registry indexes; v0.3.0 reported it as an error.
 - CI: the macOS tests run in their own workflow (`ci-macos.yml`, same steps and pins, one Python version), approved
   by the repository owner. `ci.yml` (Linux and Windows) alone decides merges and triggers the release. Reason: a
   macOS job cancelled for lack of a runner failed the whole run three times and held two releases and one merge.

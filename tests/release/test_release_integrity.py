@@ -86,27 +86,14 @@ def test_registry_reference_validator_accepts_repository_manifest():
     for path in (script, *others):
         if not path.is_file():
             pytest.fail(f"ecosystem checkout incomplete: {path} not found")
-    # the manifest set must include both declared dependencies (aipe.core, aipe.magnetics-database) and every Registry id a
-    # task names as its next step; for those the Registry's own snapshots are used (there is no checkout of them here)
-    import yaml
-    manifest = yaml.safe_load((ROOT / "aipe.yaml").read_text(encoding="utf-8"))
-    next_ids = sorted({step for task in manifest.get("tasks", []) for step in task.get("next", [])})
-    snapshots = [checkouts / "AIPE-Registry" / "sources" / "snapshots" / f"{step}.yaml" for step in next_ids]
-    for path in snapshots:
-        if not path.is_file():
-            pytest.fail(f"a task names the next step {path.stem}, which the Registry checkout does not list: {path}")
-    result = subprocess.run([sys.executable, str(script), *map(str, others), *map(str, snapshots), str(ROOT / "aipe.yaml")],
-                            capture_output=True, text=True)
+    # the manifest set must include both declared dependencies (aipe.core, aipe.magnetics-database); the Registry ids that
+    # tasks name as next steps are checked by the validator against the pinned Registry's own index (v0.3.1 and later)
+    result = subprocess.run([sys.executable, str(script), *map(str, others), str(ROOT / "aipe.yaml")], capture_output=True, text=True)
     assert result.stdout.strip(), result.stderr
     payload = json.loads(result.stdout)
-    assert payload["manifest_count"] == 3 + len(snapshots)
-    checked = {"aipe.magnetics-design", "aipe.core", "aipe.magnetics-database"}
-    errors = [item for item in payload["diagnostics"] if item["severity"] == "error" and item["id"] in checked]
-    assert errors == [], errors
-    # a snapshot has no checkout beside it, so the validator cannot find its documentation files; nothing else may be wrong with it
-    foreign = [item for item in payload["diagnostics"] if item["severity"] == "error" and item["id"] not in checked
-               and item["code"] != "documentation_drift"]
-    assert foreign == [], foreign
+    assert payload["manifest_count"] == 3
+    errors = [item for item in payload["diagnostics"] if item["severity"] == "error"]
+    assert errors == [] and result.returncode == 0, payload["diagnostics"]
 
 
 def test_macos_runs_in_its_own_workflow_with_the_same_steps_and_only_ci_triggers_the_release():

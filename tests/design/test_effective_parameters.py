@@ -72,8 +72,8 @@ def test_one_sided_tolerances_use_the_only_published_bound_and_give_no_span():
 
 
 def test_unknown_families_missing_letters_and_inconsistent_cores_are_refused():
-    with pytest.raises(DataNotFoundError, match="not implemented for core family 'rm'"):
-        ef.effective_parameters("rm", {})
+    with pytest.raises(DataNotFoundError, match="not implemented for core family 'ep'"):
+        ef.effective_parameters("ep", {})
     with pytest.raises(DataNotFoundError, match="dimension F"):
         ef.e_core({"A": 0.065, "B": 0.0325, "C": 0.027, "D": 0.0226, "E": 0.045})
     with pytest.raises(InvalidInputError, match="inconsistent"):
@@ -144,7 +144,7 @@ def test_er_and_eq_use_the_etd_sections():
     for family in ("er", "eq"):
         r = _ef.effective_parameters(family, dims)
         assert r.family == family and r.c1 == etd.c1 and r.c2 == etd.c2
-    assert set(_ef.IMPLEMENTED_FAMILIES) == {"e", "etd", "er", "eq", "u", "t", "pm", "pq"}
+    assert set(_ef.IMPLEMENTED_FAMILIES) == {"e", "etd", "er", "eq", "u", "t", "pm", "pq", "rm"}
 
 
 # midpoints of the tolerance ranges the Database (0.4.2) serves for the MAS shape RM 8/I (m); the slot type is not stored

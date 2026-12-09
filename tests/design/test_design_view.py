@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 import aipe_magnetics_design.api as api
+from aipe_magnetics_database.common.errors import DataNotFoundError
 from aipe_magnetics_design import design_view as dv
 from aipe_magnetics_design.engineering.loss_evaluator import FluxShape
 from aipe_magnetics_design.models.empirical.published_loss import DEFAULT_VERIFICATION, PublishedLossEvaluator
@@ -238,13 +239,77 @@ def test_reference_points_reproduce_the_recorded_deviations():
         index = seen.get(family, 0)
         seen[family] = index + 1
         row = next(r for r in db.list_core_views(family=family, kind="shapes", limit=1000) if r["name"] == point["database_shape"])
-        dims = db.core_view(row["id"])["quantities"]["dimensions"]
-        values, _basis = ef.resolve_dimensions(ef.required_letters(family), dims.get("nominal") or {}, dims.get("tolerance_range") or {})
+        view = db.core_view(row["id"])
+        dims = view["quantities"]["dimensions"]
+        letters = ef.required_letters(family)
+        if family == "rm":
+            # the slot type comes from the Database (0.5.0 and later) and from nowhere else; without it the RM points cannot be
+            # recomputed here and are left out (the refusal itself is tested above)
+            if view.get("family_subtype") is None:
+                seen[family] = index
+                continue
+            letters = letters + (("H",) if "H" in dims.get("tolerance_range", {}) else ())
+        values, _basis = ef.resolve_dimensions(letters, dims.get("nominal") or {}, dims.get("tolerance_range") or {})
+        if family == "rm":
+            values["subtype"] = view["family_subtype"]
         if family == "pm":
             values["alpha_deg"] = dims["angles_deg"]["alpha"]
         computed = ef.effective_parameters(family, values)
         for name, (key, scale) in quantities.items():
             deviation = getattr(computed, name) * scale / point[key] - 1.0
             assert deviation == pytest.approx(rp.OBSERVED[family][name][index], abs=0.0006), (point["core"], name)
-    assert seen == {family: item["points"] for family, item in rp.OBSERVED.items()}
+    if seen.get("rm") == 0:
+        del seen["rm"]                       # Database without slot types: nothing recomputed for RM
+        assert {family: item["points"] for family, item in rp.OBSERVED.items() if family != "rm"} == seen
+    else:
+        assert seen == {family: item["points"] for family, item in rp.OBSERVED.items()}
     assert rp.SOURCE["review_status"] == "awaiting owner review" and len(rp.DIMENSION_DIFFERENCES) >= 4
+
+
+class _WithSubtype:
+    """The installed Database with the top-level ``family_subtype`` of 0.5.0 added to (or removed from) every core view."""
+
+    def __init__(self, api, subtype):
+        self._api, self._subtype = api, subtype
+
+    def __getattr__(self, name):
+        return getattr(self._api, name)
+
+    def core_view(self, core_id):
+        view = dict(self._api.core_view(core_id))
+        if self._subtype is None:
+            view.pop("family_subtype", None)
+        else:
+            view["family_subtype"] = self._subtype
+        return view
+
+
+def _rm_id(name):
+    return next(row["id"] for row in dv._api().list_core_views(kind="shapes", family="rm", limit=100) if row["name"] == name)
+
+
+def test_rm_core_is_refused_with_the_reason_when_the_database_gives_no_slot_type(monkeypatch):
+    """A Database before 0.5.0 (no ``family_subtype``), or a shape MAS leaves without one: a clear refusal, never a guess."""
+    core_id = _rm_id("RM 8/I")
+    for api in (_WithSubtype(dv._api(), None), type("Null", (_WithSubtype,), {"core_view": lambda self, i: {**self._api.core_view(i), "family_subtype": None}})(dv._api(), None)):
+        monkeypatch.setattr(dv, "_api", lambda api=api: api)
+        with pytest.raises(DataNotFoundError, match="slot type") as refusal:
+            dv._derived(core_id, "midpoint")
+        assert "0.5.0" in str(refusal.value) and "not inferred" in str(refusal.value)
+
+
+def test_rm_core_is_computed_from_the_stored_slot_type_and_the_centre_hole(monkeypatch):
+    api = _WithSubtype(dv._api(), "3")           # test input: the slot type is given by hand here, not taken from MAS
+    monkeypatch.setattr(dv, "_api", lambda: api)
+    solid, derivation = dv._derived(_rm_id("RM 8/I"), "midpoint")
+    assert derivation["effective_parameters"] == "computed_from_dimensions" and derivation["family"] == "rm"
+    assert derivation["dimensions_m"]["subtype"] == "3" and "as given" in derivation["dimension_basis"]["subtype"]
+    assert "H" not in derivation["dimensions_m"]
+    assert solid.effective_area == pytest.approx(63.4e-6, rel=0.01) and solid.window_area is None    # computed, not designed
+    assert derivation["tolerance_span"]["combinations_evaluated"] > 0
+    holed, with_hole = dv._derived(_rm_id("RM 8"), "midpoint")
+    assert with_hole["dimensions_m"]["H"] == pytest.approx(4.5e-3) and holed.minimum_area < solid.minimum_area
+    # the subtype is passed on as MAS states it, also when it is a number
+    number = _WithSubtype(dv._api(), 3)
+    monkeypatch.setattr(dv, "_api", lambda: number)
+    assert dv._derived(_rm_id("RM 8/I"), "midpoint")[0].effective_area == solid.effective_area

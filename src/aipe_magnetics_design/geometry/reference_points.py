@@ -17,7 +17,7 @@ SOURCE = {
     "manufacturer": "Ferroxcube",
     "document": "Product specifications - Core <name> (single-product sheet, data on page 1)",
     "url_pattern": "https://www.ferroxcube.com/upload/media/product/file/Pr_ds/<file>.pdf",
-    "read_on": "2026-12-06",
+    "read_on": "2026-12-06",                      # RM points: 2026-12-09, stated per point
     "transcribed_by": "AIPE agent session (datasheet reading session; PDF text extraction, four drawings also read as images)",
     "review_status": "awaiting owner review",
     "not_reached": "TDK Electronics / EPCOS sheets (the site refuses automated clients)",
@@ -37,7 +37,35 @@ REFERENCE_POINTS: tuple[dict, ...] = (
     {"core": "ER42/22/15", "file": "ER42_22_15.pdf", "edition": "2016", "family": "er", "database_shape": "ER 42/22/15", "le": 99.0, "Ae": 170.0, "Ve": 16800.0, "Amin": 170.0},
     {"core": "EQ30", "file": "EQ30.pdf", "edition": "2021", "family": "eq", "database_shape": "EQ 30/8", "le": 46.0, "Ae": 108.0, "Ve": 4970.0, "Amin": 95.0},
     {"core": "EQ25", "file": "EQ25.pdf", "edition": "2021", "family": "eq", "database_shape": "EQ 25", "le": 41.4, "Ae": 100.0, "Ve": 4145.0, "Amin": 95.0},
+    # RM: read on 2026-12-09 (sixteen sheets). ``kind``: no_hole (/I), low_profile (/ILP, no hole), centre_hole.
+    {"core": "RM4/I", "file": "RM4_I.pdf", "edition": "2016", "family": "rm", "kind": "no_hole", "read_on": "2026-12-09", "database_shape": "RM 4/I", "le": 23.3, "Ae": 13.8, "Ve": 322.0, "Amin": 11.5},
+    {"core": "RM5/I", "file": "RM5_I.pdf", "edition": "2016", "family": "rm", "kind": "no_hole", "read_on": "2026-12-09", "database_shape": "RM 5/I", "le": 23.2, "Ae": 24.8, "Ve": 574.0, "Amin": 18.1},
+    {"core": "RM6S/I", "file": "RM6S_I.pdf", "edition": "2016", "family": "rm", "kind": "no_hole", "read_on": "2026-12-09", "database_shape": "RM 6/I", "le": 29.2, "Ae": 37.0, "Ve": 1090.0, "Amin": 31.2},
+    {"core": "RM7/I", "file": "RM7_I.pdf", "edition": "2016", "family": "rm", "kind": "no_hole", "read_on": "2026-12-09", "database_shape": "RM 7/I", "le": 30.0, "Ae": 44.1, "Ve": 1325.0, "Amin": 39.6},
+    {"core": "RM8/I", "file": "RM8_I.pdf", "edition": "2016", "family": "rm", "kind": "no_hole", "read_on": "2026-12-09", "database_shape": "RM 8/I", "le": 38.4, "Ae": 63.0, "Ve": 2440.0, "Amin": 55.4},
+    {"core": "RM10/I", "file": "RM10_I.pdf", "edition": "2016", "family": "rm", "kind": "no_hole", "read_on": "2026-12-09", "database_shape": "RM 10/I", "le": 44.6, "Ae": 96.6, "Ve": 4310.0, "Amin": 89.1},
+    {"core": "RM12/I", "file": "RM12_I.pdf", "edition": "2016", "family": "rm", "kind": "no_hole", "read_on": "2026-12-09", "database_shape": "RM 12", "le": 56.6, "Ae": 146.0, "Ve": 8340.0, "Amin": 125.0},
+    {"core": "RM14/I", "file": "RM14_I.pdf", "edition": "2016", "family": "rm", "kind": "no_hole", "read_on": "2026-12-09", "database_shape": "RM 14/I", "le": 70.0, "Ae": 198.0, "Ve": 13900.0, "Amin": 168.0},
+    {"core": "RM8/ILP", "file": "RM8_ILP.pdf", "edition": "2016", "family": "rm", "kind": "low_profile", "read_on": "2026-12-09", "database_shape": "RM 8/ILP", "le": 28.7, "Ae": 64.9, "Ve": 1860.0, "Amin": 55.4},
+    {"core": "RM10/ILP", "file": "RM10_ILP.pdf", "edition": "2016", "family": "rm", "kind": "low_profile", "read_on": "2026-12-09", "database_shape": "RM 10/ILP", "le": 33.9, "Ae": 99.1, "Ve": 3360.0, "Amin": 89.1},
+    {"core": "RM12/ILP", "file": "RM12_ILP.pdf", "edition": "2016", "family": "rm", "kind": "low_profile", "read_on": "2026-12-09", "database_shape": "RM 12/ILP", "le": 42.0, "Ae": 148.0, "Ve": 6200.0, "Amin": 125.0},
+    {"core": "RM14/ILP", "file": "RM14_ILP.pdf", "edition": "2016", "family": "rm", "kind": "low_profile", "read_on": "2026-12-09", "database_shape": "RM 14/ILP", "le": 50.9, "Ae": 201.0, "Ve": 10230.0, "Amin": 168.0},
+    {"core": "RM4", "file": "RM4.pdf", "edition": "2016", "family": "rm", "kind": "centre_hole", "read_on": "2026-12-09", "database_shape": "RM 4", "le": 21.3, "Ae": 11.0, "Ve": 230.0, "Amin": 8.1},
+    {"core": "RM5", "file": "RM5.pdf", "edition": "2016", "family": "rm", "kind": "centre_hole", "read_on": "2026-12-09", "database_shape": "RM 5", "le": 21.4, "Ae": 21.2, "Ve": 450.0, "Amin": 14.8},
+    {"core": "RM6S", "file": "RM6S.pdf", "edition": "2016", "family": "rm", "kind": "centre_hole", "read_on": "2026-12-09", "database_shape": "RM 6-S", "le": 27.3, "Ae": 31.0, "Ve": 840.0, "Amin": 23.8},
+    {"core": "RM8", "file": "RM8.pdf", "edition": "2016", "family": "rm", "kind": "centre_hole", "read_on": "2026-12-09", "database_shape": "RM 8", "le": 35.5, "Ae": 52.0, "Ve": 1850.0, "Amin": 39.5},
 )
+
+#: How the letters of the Ferroxcube RM drawings map to the MAS letters of the Database (from the meaning of each dimension
+#: in the drawings, as described by the reading session, and confirmed by the printed values lying inside the stored ranges).
+RM_LETTER_MAPPING = {"A (across the 45 degree flats)": "J", "G (overall, along the notch axis)": "A", "C (across the slot-opening flats)": "C",
+                     "D2 (inner diameter of the skirt)": "E", "D3 (centre post)": "F", "D4 (centre hole)": "H",
+                     "E (length of the slot-opening flat, minimum only)": "G", "H1 / 2 (half height of the set)": "B",
+                     "H2 / 2 (half winding height)": "D"}
+#: What the RM sheets do not say.
+RM_NOT_STATED = ("no sheet states an IEC 62317-4 slot type or how the effective parameters were calculated",
+                 "the sheets do not say in words whether the values are for a set; mass is printed per set and the drawings show the pair",
+                 "no sheet with centre hole was found for RM 10 and larger: the centre-hole kind has four points, RM 4 to RM 8")
 
 #: Printed dimensions that differ from what the Database stores for the shape compared (for the Database session; nothing is changed here).
 DIMENSION_DIFFERENCES = (
@@ -74,4 +102,4 @@ def largest(family: str, quantity: str) -> float:
     return max(OBSERVED[family][quantity], key=abs)
 
 
-__all__ = ["DIMENSION_DIFFERENCES", "NOTES", "OBSERVED", "REFERENCE_POINTS", "SOURCE", "largest"]
+__all__ = ["DIMENSION_DIFFERENCES", "NOTES", "OBSERVED", "REFERENCE_POINTS", "RM_LETTER_MAPPING", "RM_NOT_STATED", "SOURCE", "largest"]

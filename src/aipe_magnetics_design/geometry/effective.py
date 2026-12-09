@@ -53,7 +53,7 @@ from typing import Any, Callable, Mapping
 from aipe_magnetics_database.common.errors import DataNotFoundError, InvalidInputError
 
 METHOD = "IEC 60205 section method (sharp corners; radii, chamfers and slots ignored)"
-IMPLEMENTED_FAMILIES = ("e", "etd", "er", "eq", "u", "t", "pm", "pq")
+IMPLEMENTED_FAMILIES = ("e", "etd", "er", "eq", "u", "t", "pm", "pq", "rm")
 #: Where the section forms of PM and PQ cores come from.
 PM_PQ_FORM_BASIS = ("section and corner terms from the OpenMagnetics MKF reference implementation of IEC 60205 "
                     "(src/constructive_models/CorePiece.cpp, CorePiecePm / CorePiecePq, read 2026-12-05)")
@@ -355,7 +355,8 @@ def toroid(dimensions: Mapping[str, float]) -> EffectiveParameters:
 
 _CALCULATORS: dict[str, tuple[Callable[[Mapping[str, float]], EffectiveParameters], tuple[str, ...]]] = {
     "e": (e_core, E_LETTERS), "etd": (etd_core, E_LETTERS), "er": (er_core, E_LETTERS), "eq": (eq_core, E_LETTERS),
-    "u": (u_core, U_LETTERS), "t": (toroid, T_LETTERS), "pm": (pm_core, PM_LETTERS), "pq": (pq_core, PQ_LETTERS)}
+    "u": (u_core, U_LETTERS), "t": (toroid, T_LETTERS), "pm": (pm_core, PM_LETTERS), "pq": (pq_core, PQ_LETTERS),
+    "rm": (rm_core, RM_LETTERS)}
 
 
 def required_letters(family: str) -> tuple[str, ...]:
@@ -435,5 +436,5 @@ def tolerance_span(family: str, values: Mapping[str, float], tolerance_range: Ma
 
 
 __all__ = ["E_LETTERS", "EffectiveParameters", "IMPLEMENTED_FAMILIES", "METHOD", "PM_ALPHA_DEFAULT_DEG", "PM_LETTERS", "PM_PQ_FORM_BASIS",
-           "PQ_APPROXIMATION", "PQ_LETTERS", "TOLERANCE_RULES", "T_LETTERS", "U_LETTERS", "e_core", "eq_core", "er_core", "etd_core",
-           "effective_parameters", "pm_core", "pq_core", "required_letters", "resolve_dimensions", "tolerance_span", "toroid", "u_core"]
+           "PQ_APPROXIMATION", "PQ_LETTERS", "RM_LETTERS", "RM_SUBTYPES", "TOLERANCE_RULES", "T_LETTERS", "U_LETTERS", "e_core", "eq_core", "er_core", "etd_core",
+           "effective_parameters", "pm_core", "pq_core", "required_letters", "rm_core", "resolve_dimensions", "tolerance_span", "toroid", "u_core"]

@@ -41,7 +41,11 @@ _SOURCE_KINDS = ("datasheet", "publication", "repository", "dataset", "standard"
 REFERENCE_STATUS = ("Reference values transcribed from the manufacturer's product sheets by an AIPE agent session on 2026-12-06; "
                     "awaiting owner review.")
 #: What the computed effective parameters of each family have been checked against (stated in every result that uses them).
+#: What an RM core needs from the Database before it can be computed.
+RM_SUBTYPE_REQUIREMENT = "the field family_subtype of the design view, available from aipe-magnetics-database 0.5.0"
 VALIDATION = {
+    "rm": "compared with sixteen Ferroxcube sheets (RM 4 to RM 14: eight without centre hole, four low profile, four with centre hole); "
+          "see the accuracy block for the deviations per kind",
     "e": "checked against the datasheet only for E 65/32/27 and E 70/33/32 (within 1 %); other shapes are unvalidated",
     "etd": "checked against the datasheet only for ETD 59/31/22 (Ae 0.0 %, le +1.7 %, Ve +1.6 %); other shapes are unvalidated",
     "u": "checked against the datasheet only for U 93/76/30 (pair UU 93/152/30: le -0.9 %, Ae +2.8 %, Ve +2.1 %, with the window width "
@@ -298,7 +302,21 @@ def _derived(core_id: str, rule: str) -> tuple[CoreData, dict[str, Any]]:
     if dims.get("status") not in ("present", "partial"):
         raise DataNotFoundError(f"{view['id']} stores no dimensions ({dims.get('reason') or dims.get('status')})")
     ranges = dims.get("tolerance_range") or {}
+    subtype = None
+    if family == "rm":
+        # the slot type decides the back-plate section; it is the MAS family subtype, served at the top level of the view
+        # by aipe-magnetics-database 0.5.0 and later. It is never inferred here.
+        subtype = view.get("family_subtype")
+        if subtype is None:
+            raise DataNotFoundError(
+                f"{view['name']} ({view['id']}): RM effective parameters need the slot type of the shape (MAS family subtype), "
+                f"which this Database does not provide for it ({RM_SUBTYPE_REQUIREMENT}); it is not inferred from the name or the dimensions")
+        if "H" in ranges or "H" in (dims.get("nominal") or {}):
+            letters = letters + ("H",)                            # centre hole, where the shape has one
     values, basis = ef.resolve_dimensions(letters, dims.get("nominal") or {}, ranges, rule)
+    if subtype is not None:
+        values["subtype"] = subtype
+        basis["subtype"] = "stored MAS family subtype (slot type), as given"
     if family == "pm":
         # the angle is stored in degrees next to the lengths; it is passed on as it is (never scaled like a length)
         angle = (dims.get("angles_deg") or {}).get("alpha")

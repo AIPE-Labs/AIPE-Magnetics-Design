@@ -145,3 +145,53 @@ def test_er_and_eq_use_the_etd_sections():
         r = _ef.effective_parameters(family, dims)
         assert r.family == family and r.c1 == etd.c1 and r.c2 == etd.c2
     assert set(_ef.IMPLEMENTED_FAMILIES) == {"e", "etd", "er", "eq", "u", "t", "pm", "pq"}
+
+
+# midpoints of the tolerance ranges the Database (0.4.2) serves for the MAS shape RM 8/I (m); the slot type is not stored
+# there, so these tests state one explicitly and check the formula, not a datasheet
+RM_8 = {"A": 22.75e-3, "B": 8.2e-3, "C": 10.8e-3, "D": 5.525e-3, "E": 17.35e-3, "F": 8.4e-3, "G": 9.5e-3, "J": 19.3e-3}
+
+
+@pytest.mark.parametrize("subtype", ["1", "3", "4"])
+def test_rm_core_sections_scale_and_the_centre_hole(subtype):
+    r = _ef.rm_core({**RM_8, "subtype": subtype})
+    post = _math.pi / 4 * RM_8["F"] ** 2
+    assert r.family == "rm" and r.minimum_area == pytest.approx(post) and post <= r.effective_area < 1.3 * post
+    # the path runs at least twice through the window height and stays inside the outline of the pair
+    assert 2 * 2 * RM_8["D"] < r.effective_length < 4 * (RM_8["B"] + RM_8["A"] / 2)
+    assert r.effective_volume == pytest.approx(r.effective_length * r.effective_area)
+    # lengths scale with k, areas with k^2, volumes with k^3
+    k = 1.5
+    scaled = _ef.rm_core({**{name: k * value for name, value in RM_8.items()}, "subtype": subtype})
+    assert scaled.effective_length == pytest.approx(k * r.effective_length)
+    assert scaled.effective_area == pytest.approx(k ** 2 * r.effective_area)
+    assert scaled.effective_volume == pytest.approx(k ** 3 * r.effective_volume)
+    # a centre hole removes post area; H absent and H = 0 are the same core
+    holed = _ef.rm_core({**RM_8, "H": 4.4e-3, "subtype": subtype})
+    assert holed.minimum_area == pytest.approx(_math.pi / 4 * (RM_8["F"] ** 2 - 4.4e-3 ** 2)) and holed.effective_area < r.effective_area
+    assert _ef.rm_core({**RM_8, "H": 0.0, "subtype": subtype}).c1 == r.c1
+    # the subtype may be given as a number
+    assert _ef.rm_core({**RM_8, "subtype": int(subtype)}).c1 == r.c1
+
+
+def test_rm_core_slot_types_differ_only_in_the_back_plate():
+    by_type = {s: _ef.rm_core({**RM_8, "subtype": s}) for s in ("1", "3", "4")}
+    assert len({round(r.c1, 6) for r in by_type.values()}) == 3
+    lengths = [r.effective_length for r in by_type.values()]
+    assert max(lengths) / min(lengths) < 1.02      # the legs, the post and the corners are the same sections
+
+
+def test_rm_core_refuses_without_a_slot_type_and_on_dimensions_that_do_not_fit_it():
+    with pytest.raises(DataNotFoundError, match="not inferred"):
+        _ef.rm_core(RM_8)
+    with pytest.raises(InvalidInputError, match="subtype"):
+        _ef.rm_core({**RM_8, "subtype": "5"})
+    with pytest.raises(DataNotFoundError, match="J"):
+        _ef.rm_core({name: value for name, value in RM_8.items() if name != "J"} | {"subtype": "3"})
+    # type 2 has a flat slot bottom whose corners lie on the centre post: impossible when F < C
+    with pytest.raises(InvalidInputError, match="type 2"):
+        _ef.rm_core({**RM_8, "subtype": "2"})
+    type2 = _ef.rm_core({**RM_8, "C": 8.0e-3, "subtype": "2"})
+    assert type2.effective_area > 0 and type2.minimum_area <= type2.effective_area * (1 + 1e-9)
+    with pytest.raises(InvalidInputError):
+        _ef.rm_core({**RM_8, "F": 18.0e-3, "subtype": "3"})

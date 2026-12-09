@@ -65,6 +65,9 @@ T_LETTERS = ("A", "B", "C")
 U_LETTERS = ("A", "B", "C", "D", "E")
 PM_LETTERS = ("A", "B", "D", "E", "F", "G", "H", "b", "t")
 PQ_LETTERS = ("A", "B", "C", "D", "E", "F", "G")
+RM_LETTERS = ("A", "B", "C", "D", "E", "F", "G", "J")
+#: Slot types of an RM core (IEC 62317-4, Figure 1); the back plate is cut differently in each.
+RM_SUBTYPES = ("1", "2", "3", "4")
 #: Angle of a PM core when the record states none (the reference uses 120 degrees for subtype 1 and 90 otherwise).
 PM_ALPHA_DEFAULT_DEG = 90.0
 
@@ -200,6 +203,81 @@ def pm_core(dimensions: Mapping[str, float]) -> EffectiveParameters:
     c1 = h2 / a1 + math.log(d2 / d3) * g / plate + h2 / a3 + l4 / a4 + l5 / a5
     c2 = h2 / a1 ** 2 + (1.0 / d3 - 1.0 / d2) * g / plate ** 2 + h2 / a3 ** 2 + l4 / a4 ** 2 + l5 / a5 ** 2
     return _from_constants(c1, c2, [a1, a3, a4, a5], "pm")
+
+
+def rm_core(dimensions: Mapping[str, float]) -> EffectiveParameters:
+    """Pair of RM cores. Lengths in metres; ``subtype`` is the slot type ``"1"`` to ``"4"`` and must be given.
+
+    A width across the legs, B half height, C distance between the slot bottoms (or apexes), D half window height,
+    E window (inner) diameter of the legs, F centre-post diameter, G slot width between the leg tips, J side of the
+    square outline, H centre hole diameter (absent or 0: no hole). The sums are those of the reference for the pair
+    of halves. The slot type is not a length and is never guessed: without it the function refuses.
+    """
+    try:
+        a_width, half_b, c, half_d, d2, d3, e, a = (float(dimensions[k]) for k in RM_LETTERS)
+    except KeyError as error:
+        raise DataNotFoundError(f"RM-core dimension {error.args[0]} is missing; {', '.join(RM_LETTERS)} are required") from None
+    subtype = dimensions.get("subtype")
+    if subtype is None:
+        raise DataNotFoundError("RM-core slot type (subtype 1 to 4) is not given; the back-plate section depends on it "
+                                "and it is not inferred from the name or the dimensions")
+    subtype = str(int(subtype)) if isinstance(subtype, (int, float)) else str(subtype).strip()
+    if subtype not in RM_SUBTYPES:
+        raise InvalidInputError(f"RM-core subtype must be one of {', '.join(RM_SUBTYPES)}, got {subtype!r}")
+    d4 = float(dimensions.get("H") or 0.0)
+    if not (d2 > d3 > d4 >= 0 and half_b > half_d > 0 and 0 < e < d2 and a > 0 and a_width > d2 and c > 0):
+        raise InvalidInputError(f"RM-core dimensions are inconsistent: {dict(dimensions)}")
+    h = half_b - half_d                                         # thickness of one back plate
+    p = math.sqrt(2.0) * a - a_width
+    alpha = 0.5 * math.pi
+    gamma = 0.5 * math.pi
+    beta = alpha - math.asin(e / d2)
+    l_min = 0.5 * (d2 - d3)
+    chord = math.sqrt(0.25 * (d2 ** 2 + d3 ** 2) - 0.5 * d2 * d3 * math.cos(alpha - beta))
+    if subtype == "1":                                          # V-notch with its apex at C / 2 on the slot axis
+        apex_to_tip = a / math.sqrt(2.0) - 0.5 * e - 0.5 * c
+        if not apex_to_tip > 0:
+            raise InvalidInputError(f"RM type 1: the slot apex (C / 2) does not lie inside the leg tips: {dict(dimensions)}")
+        gamma = 2.0 * math.atan(0.5 * e / apex_to_tip)
+        l_max = chord
+        a7 = 0.25 * (beta / 2.0 * d2 ** 2 + 0.5 * e ** 2 * math.tan(beta) - 0.5 * e ** 2 * math.tan(alpha - 0.5 * gamma)
+                     - math.pi / 4.0 * d3 ** 2)
+    elif subtype == "2":                                        # flat slot bottom of width b, corners on the centre post
+        if d3 < c:
+            raise InvalidInputError(f"RM type 2: centre-post diameter F is smaller than the slot-bottom distance C: {dict(dimensions)}")
+        b = math.sqrt(d3 ** 2 - c ** 2)
+        bottom_to_tip = a / math.sqrt(2.0) - 0.5 * e - 0.5 * c
+        spread = 0.5 * (e - b)
+        if not (bottom_to_tip > 0 and spread > 0):
+            raise InvalidInputError(f"RM type 2: the slot walls cannot run from the slot bottom to the leg tips: {dict(dimensions)}")
+        gamma = 2.0 * math.atan(spread / bottom_to_tip)
+        l_max = chord - b / (2.0 * math.sin(0.5 * gamma))
+        a7 = 0.25 * (beta / 2.0 * d2 ** 2 - math.pi / 4.0 * d3 ** 2 + 0.5 * (b ** 2 - e ** 2) * math.tan(alpha - 0.5 * gamma)
+                     + 0.5 * e ** 2 * math.tan(beta))
+    elif subtype == "3":
+        l_max = 0.5 * e + 0.5 * (1.0 - math.sin(0.5 * gamma)) * (d2 - c)
+        a7 = 0.25 * (beta / 2.0 * d2 ** 2 - math.pi / 4.0 * d3 ** 2 + 0.5 * c ** 2 * math.tan(alpha - beta))
+    else:
+        l_max = chord
+        a7 = 0.25 * (beta / 2.0 * d2 ** 2 + 0.5 * d2 * d3 * math.sin(alpha - beta) + 0.5 * (c - d3) ** 2 * math.tan(0.5 * gamma)
+                     - math.pi / 4.0 * d3 ** 2)
+    a8 = alpha / 8.0 * (d2 ** 2 - d3 ** 2)
+    f = (l_min + l_max) / (2.0 * l_min)
+    plate = a7 / a8 * math.pi * h                               # part of the plate that carries flux, times its thickness
+    if not plate > 0:
+        raise InvalidInputError(f"RM-core dimensions leave no plate cross-section: {dict(dimensions)}")
+    l1 = l3 = 2.0 * half_d
+    a1 = 0.5 * a ** 2 * (1.0 + math.tan(beta - math.pi / 4.0)) - beta / 2.0 * d2 ** 2 - 0.5 * p ** 2   # both legs
+    a3 = math.pi / 4.0 * (d3 ** 2 - d4 ** 2)                    # centre post
+    l4 = math.pi / 4.0 * (h + 0.5 * a - 0.5 * d2)
+    a4 = 0.5 * (a1 + 2.0 * beta * d2 * h)
+    l5 = math.pi / 4.0 * (d3 + h - math.sqrt(0.5 * (d3 ** 2 + d4 ** 2)))
+    a5 = 0.5 * (math.pi / 4.0 * (d3 ** 2 - d4 ** 2) + 2.0 * alpha * d3 * h)
+    if not (a1 > 0 and a4 > 0 and a5 > 0):
+        raise InvalidInputError(f"RM-core dimensions give no leg or corner cross-section: {dict(dimensions)}")
+    c1 = l1 / a1 + math.log(d2 / d3) * f / plate + l3 / a3 + l4 / a4 + l5 / a5
+    c2 = l1 / a1 ** 2 + (1.0 / d3 - 1.0 / d2) * f / plate ** 2 + l3 / a3 ** 2 + l4 / a4 ** 2 + l5 / a5 ** 2
+    return _from_constants(c1, c2, [a1, a3, a4, a5], "rm")
 
 
 def pq_core(dimensions: Mapping[str, float]) -> EffectiveParameters:

@@ -12,9 +12,9 @@ Database range to `>=0.4.1,<0.6` (lower bounds of both AIPE dependencies moved t
 
 | Command | Result |
 | --- | --- |
-| `python -m pytest -q` with `AIPE_ECOSYSTEM_CHECKOUTS`, Database 0.5.0 | **783 passed, 3 skipped** |
-| the same with Database 0.4.2 (and the Database checkout at v0.4.2) | **783 passed, 3 skipped**; the test that recomputes the reference deviations leaves the RM points out, because 0.4.2 serves no slot type |
-| full suite with Database 0.4.1 and `aipe-core` 0.2.2 (the lower bounds; no ecosystem checkouts) | **782 passed, 4 skipped**; `verify --check-bundled --require-all`: 60 passed, evidence matches |
+| `python -m pytest -q` with `AIPE_ECOSYSTEM_CHECKOUTS`, Database 0.5.0 | **784 passed, 3 skipped** |
+| the same with Database 0.4.2 (and the Database checkout at v0.4.2), before the test of the CI pins was added | **783 passed, 3 skipped**; the test that recomputes the reference deviations leaves the RM points out, because 0.4.2 serves no slot type |
+| full suite with Database 0.4.1 and `aipe-core` 0.2.2 (the lower bounds; no ecosystem checkouts) | **783 passed, 4 skipped**; `verify --check-bundled --require-all`: 60 passed, evidence matches |
 | `pip install aipe-magnetics-database==0.4.0`, `pip index versions` | 0.4.0 is not on PyPI; available: Database 0.5.0, 0.4.2, 0.4.1; Core 0.2.3, 0.2.2. The lower bounds were raised to 0.4.1 and 0.2.2 |
 | `aipe-magnetics-design verify --update-bundled` (Database 0.5.0), then `--check-bundled --require-all` at 0.5.0 and at 0.4.2 | **60 passed, 0 failed, 0 not run of 60 checks**, `bundled evidence matches this run`, at both versions. 57 records are identical to 0.7.0 apart from the tool version; 3 also record a newer library or `aipe-core` version (0.2.3). No engineering number changed |
 | RM cores, Database 0.5.0: every RM shape through the design view | 45 of 45 computed (slot types 1: 5, 2: 6, 3: 31, 4: 3); none refused |

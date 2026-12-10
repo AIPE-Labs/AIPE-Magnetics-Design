@@ -69,7 +69,7 @@ packages. The CLI name `aipe-magnetics` is kept as an alias. See [docs/migration
 
 ## Project Information
 
-- Version 0.8.0 (`aipe-magnetics-design`). Requires `aipe-magnetics-database>=0.4,<0.6` (RM cores need 0.5.0 or later) and `aipe-core>=0.2.1,<0.3`. Status: prototype.
+- Version 0.8.0 (`aipe-magnetics-design`). Requires `aipe-magnetics-database>=0.4.1,<0.6` (RM cores need 0.5.0 or later) and `aipe-core>=0.2.2,<0.3`. Status: prototype.
   Verification levels are recorded per capability ([docs/verification.md](docs/verification.md)).
 - Developer: Fulong Li, Spirit Connect / AIPE Labs.
 - Licence: MIT ([LICENSE](LICENSE)). Third-party components and data rights: [LICENSING.md](LICENSING.md).

@@ -68,6 +68,12 @@ RM_SHAPE_MAPPING = {"RM6S/I": ("RM 6/I", "same dimensions; the Database also has
                     "RM12/I": ("RM 12", "no 'RM 12/I' record exists; the record 'RM 12' has no centre hole and the height of the sheet")}
 #: The Database stores the slot width G of most RM shapes as a minimum only (as the sheets print it); that minimum is used.
 RM_SLOT_WIDTH_BASIS = "G is stored and printed as a minimum only; the comparison uses that minimum"
+#: Observation, not used to assign anything: the reading session described three slot shapes in the sixteen drawings without
+#: knowing the MAS subtypes. They line up with the subtypes the Database serves on all sixteen.
+RM_DRAWING_OBSERVATION = ("drawing with a straight flat at the slot opening: 13 sheets, all MAS subtype 3; tapered opening meeting in a "
+                          "shallow V (RM6S/I, RM6S): 2 sheets, both subtype 1; tapered opening reaching the centre-post circle "
+                          "(RM7/I): 1 sheet, subtype 2. 16 of 16 agree; no subtype-4 shape among them. The drawings were not used "
+                          "to assign a subtype to any shape")
 #: What the RM sheets do not say.
 RM_NOT_STATED = ("no sheet states an IEC 62317-4 slot type or how the effective parameters were calculated",
                  "the sheets do not say in words whether the values are for a set; mass is printed per set and the drawings show the pair",
@@ -126,4 +132,4 @@ def largest(family: str, quantity: str) -> float:
     return max(OBSERVED[family][quantity], key=abs)
 
 
-__all__ = ["DIMENSION_DIFFERENCES", "NOTES", "OBSERVED", "REFERENCE_POINTS", "RM_LETTER_MAPPING", "RM_NOT_STATED", "RM_OUTLIERS", "RM_SHAPE_MAPPING", "RM_SLOT_WIDTH_BASIS", "RM_SUBTYPE_USED", "SOURCE", "largest"]
+__all__ = ["DIMENSION_DIFFERENCES", "NOTES", "OBSERVED", "REFERENCE_POINTS", "RM_DRAWING_OBSERVATION", "RM_LETTER_MAPPING", "RM_NOT_STATED", "RM_OUTLIERS", "RM_SHAPE_MAPPING", "RM_SLOT_WIDTH_BASIS", "RM_SUBTYPE_USED", "SOURCE", "largest"]

@@ -18,6 +18,8 @@ env:
   CORE_REQUIREMENT: "aipe-core[validation]==0.2.3"
   CORE_REF: v0.2.3
   REGISTRY_REF: v0.3.2
+  DATABASE_LOWEST: "aipe-magnetics-database==0.4.1"
+  CORE_LOWEST: "aipe-core[validation]==0.2.2"
 
 jobs:
   test:

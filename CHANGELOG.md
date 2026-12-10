@@ -24,12 +24,18 @@
   are written as before (default directory `reports/verification`).
 - Manifest `quickstart`: `git` added to `requires` (the install line installs from a git tag); the documentation
   entry points link to the files of the release tag, not to the main branch. A release test checks both.
-- Supported Database range widened to `aipe-magnetics-database>=0.4.0,<0.6` (before: `<0.5`). Tested at 0.4.2 and
-  0.5.0: with 0.4.2 everything except RM is unchanged and RM is refused as described; PM results are identical at
-  both versions (the angle, 120 degrees for PM 50/39, 62/49 and 74/59 and 90 degrees for PM 87/70 and 114/93, was
+- Supported ranges: `aipe-magnetics-database>=0.4.1,<0.6` (before: `>=0.4.0,<0.5`) and `aipe-core>=0.2.2,<0.3`
+  (before: `>=0.2.1`). The lower bounds are now the oldest versions PyPI offers; 0.4.0 and 0.2.1 were never
+  published there, so the old bounds named versions nobody could install or test. Tested at 0.4.1 with 0.2.2, at
+  0.4.2 and at 0.5.0 with 0.2.3: with a Database before 0.5.0 everything except RM is unchanged and RM is refused
+  as described; PM results are identical at 0.4.2 and 0.5.0 (the angle, 120 degrees for PM 50/39, 62/49 and 74/59 and 90 degrees for PM 87/70 and 114/93, was
   and is read as an angle), so no released number changes.
 - CI installs `aipe-core` 0.2.3 and `aipe-magnetics-database` 0.5.0 and validates the manifest with AIPE-Registry
-  v0.3.2 (before: 0.2.2, 0.4.1, v0.3.1). The run at Database 0.4.2 was made locally for this release.
+  v0.3.2 (before: 0.2.2, 0.4.1, v0.3.1).
+- CI: new job `test at the lowest supported AIPE versions` in `ci.yml` (Linux, one Python version): the test suite
+  and the verification suite with `aipe-magnetics-database` 0.4.1 and `aipe-core` 0.2.2. It is part of the workflow
+  that decides merges and triggers the release, so a change that breaks the lower end of the supported range can
+  no longer be merged unnoticed. A release test checks that the job's pins are the lower bounds of `pyproject.toml`.
 
 ## 0.7.0 — 2026-12-08
 

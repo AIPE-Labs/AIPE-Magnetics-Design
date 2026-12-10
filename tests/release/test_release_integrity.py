@@ -132,3 +132,27 @@ def test_quickstart_names_git_and_points_at_files_of_this_release():
     for entry in quickstart["entry_points"]:
         assert entry["url"].startswith(prefix), entry
         assert (ROOT / entry["url"][len(prefix):]).is_file(), entry
+
+
+def test_ci_checks_the_lower_end_of_the_supported_dependency_ranges():
+    """The ranges in pyproject.toml are a promise; the job test-lowest runs the suite at their lower bounds."""
+    import re
+
+    import yaml
+
+    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    database = re.search(r'"aipe-magnetics-database>=([0-9.]+),<([0-9.]+)"', project)
+    core = re.search(r'"aipe-core\[validation\]>=([0-9.]+),<([0-9.]+)"', project)
+    assert ci["env"]["DATABASE_LOWEST"] == f"aipe-magnetics-database=={database.group(1)}"
+    assert ci["env"]["CORE_LOWEST"] == f"aipe-core[validation]=={core.group(1)}"
+    # the main pins lie inside the ranges
+    version = lambda text: tuple(int(part) for part in text.split("==")[1].split("."))  # noqa: E731
+    bound = lambda text: tuple(int(part) for part in text.split("."))  # noqa: E731
+    assert bound(database.group(1)) <= version(ci["env"]["DATABASE_REQUIREMENT"]) < bound(database.group(2))
+    assert bound(core.group(1)) <= version(ci["env"]["CORE_REQUIREMENT"]) < bound(core.group(2))
+    job = ci["jobs"]["test-lowest"]
+    runs = [step["run"] for step in job["steps"] if "run" in step]
+    assert any("env.DATABASE_LOWEST" in run and "env.CORE_LOWEST" in run for run in runs)
+    assert "python -m pytest -q" in runs and any("verify --check-bundled --require-all" in run for run in runs)
+    assert "continue-on-error" not in job

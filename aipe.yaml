@@ -74,8 +74,8 @@ tasks:
   - task: List the measurements a magnetic material still needs before a design on it can be trusted
     capability: magnetics-measurement-requests
 dependencies:
-  - {id: aipe.magnetics-database, version: 0.1.x, optional: false}  # Registry contract line (only 0.1.x exists); package: aipe-magnetics-database>=0.4,<0.6
-  - {id: aipe.core, version: 0.2.x, optional: false}  # package aipe-core>=0.2.1,<0.3
+  - {id: aipe.magnetics-database, version: 0.1.x, optional: false}  # Registry contract line (only 0.1.x exists); package: aipe-magnetics-database>=0.4.1,<0.6
+  - {id: aipe.core, version: 0.2.x, optional: false}  # package aipe-core>=0.2.2,<0.3
 compatibility: {core: 0.2.x, engineering_state: 0.1.x, integration: native}  # Core 0.2 is used; the states written are still Engineering State 0.1.0
 tools:
   - id: python

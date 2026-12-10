@@ -1,6 +1,6 @@
 {
   "name": "aipe-magnetics-design",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Magnetic engineering expert: material lookup and comparison, flux density and saturation screening, Steinmetz/iGSE core-loss estimation, inductor and transformer design calculations, winding loss, operating-point validation and engineering reports. All numbers come from the aipe-magnetics-design Python engine through its local MCP server (no LLM arithmetic, no cloud services, no API keys).",
   "author": {
     "name": "AIPE Magnetics contributors",

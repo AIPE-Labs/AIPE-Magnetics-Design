@@ -108,7 +108,7 @@ aipe-magnetics design waveform-transformer --sps-power "10 kW" --sps-primary-vol
 aipe-magnetics measurement-requests -f "100 kHz" -b "178 mT" -t "100 degC" [--material N87 --material 3C94] [--temperature-range "25 degC" "120 degC"] [--output requests.json]
 aipe-magnetics validate --material N87 --core core.tdk-e65-32-27 --turns 14 -f "100 kHz" --voltage-peak "800 V" -t "100 degC"
 aipe-magnetics report result1.json result2.json --output report.md     # envelopes, JSON reports (results[]) or demo output (steps[].result)
-aipe-magnetics verify --output reports/verification --check-bundled     # exits 1 when a fresh run differs from the bundled evidence
+aipe-magnetics verify --check-bundled     # writes no files; exits 1 when a fresh run differs from the bundled evidence
 aipe-magnetics demo dab-10kw --output reports/demo
 aipe-magnetics schema validate <record.json> | migrate <v0.1.json> <v0.2.json> | export <dir> [--check]
 aipe-magnetics import json <source.json> <destination.json> [--migrate]

@@ -53,6 +53,9 @@ def main() -> int:
                      "plugins/codex/aipe-magnetics-design/.codex-plugin/plugin.json"):
         replace(manifest, f'"version": "{old}"', f'"version": "{new}"')
     replace("aipe.yaml", f"package: aipe-magnetics-design {old}", f"package: aipe-magnetics-design {new}")
+    # quickstart: the install line and the documentation entry points name the release tag
+    replace("aipe.yaml", f"AIPE-Magnetics-Design@v{old}", f"AIPE-Magnetics-Design@v{new}")
+    replace("aipe.yaml", f"AIPE-Magnetics-Design/blob/v{old}/", f"AIPE-Magnetics-Design/blob/v{new}/")
     for name in ("aipe.yaml", "docs/demo-dab-10kw.md", "docs/verification.md"):
         for stem in ("evidence/v{}.json", "verification-report-v{}.md", "release-verification-v{}.md"):
             replace(name, stem.format(old), stem.format(new), required=False)

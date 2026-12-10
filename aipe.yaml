@@ -48,10 +48,10 @@ outputs:
     description: "AIPE-Core Engineering State 0.1.0 fragment (magnetics entry plus evidence) produced by the tested round-trip adapter."
     schema: "https://raw.githubusercontent.com/AIPE-Labs/AIPE-Core/v0.1.0/schemas/engineering-state.schema.json"
 quickstart:
-  install: 'python -m pip install "aipe-magnetics-design[mcp] @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Design@v0.7.0"'
-  requires: [python>=3.10]
-  # runs the 60 verification checks and compares them with the bundled evidence (about 10 s); two checks need the optional
-  # hdf5 extra and are reported as "not run", which is not a failure
+  install: 'python -m pip install "aipe-magnetics-design[mcp] @ git+https://github.com/AIPE-Labs/AIPE-Magnetics-Design@v0.8.0"'
+  requires: [python>=3.10, git]   # git: the install line installs from a git tag
+  # runs the 60 verification checks and compares them with the bundled evidence (about 10 s); writes no files and says so
+  # on its first line; two checks need the optional hdf5 extra and are reported as "not run", which is not a failure
   self_test: aipe-magnetics-design verify --check-bundled
   first_command: aipe-magnetics-design demo dab-10kw
   mcp: {command: aipe-magnetics-design-mcp, transport: stdio}
@@ -59,8 +59,8 @@ quickstart:
     - {host: claude-code, commands: ['claude plugin marketplace add AIPE-Labs/AIPE-Magnetics-Design',
                                      'claude plugin install aipe-magnetics-design@aipe-magnetics-design']}
   entry_points:
-    - {kind: documentation, url: 'https://github.com/AIPE-Labs/AIPE-Magnetics-Design/blob/main/docs/api.md'}
-    - {kind: documentation, url: 'https://github.com/AIPE-Labs/AIPE-Magnetics-Design/blob/main/docs/magnetic-slot.md'}
+    - {kind: documentation, url: 'https://github.com/AIPE-Labs/AIPE-Magnetics-Design/blob/v0.8.0/docs/api.md'}
+    - {kind: documentation, url: 'https://github.com/AIPE-Labs/AIPE-Magnetics-Design/blob/v0.8.0/docs/magnetic-slot.md'}
 tasks:
   - task: Design the transformer of a dual-active-bridge converter from its winding waveforms at one operating point
     capability: magnetics-waveform-informed-transformer-design
@@ -74,8 +74,8 @@ tasks:
   - task: List the measurements a magnetic material still needs before a design on it can be trusted
     capability: magnetics-measurement-requests
 dependencies:
-  - {id: aipe.magnetics-database, version: 0.1.x, optional: false}  # Registry contract line (only 0.1.x exists); package: aipe-magnetics-database>=0.4,<0.5
-  - {id: aipe.core, version: 0.2.x, optional: false}  # package aipe-core>=0.2.1,<0.3
+  - {id: aipe.magnetics-database, version: 0.1.x, optional: false}  # Registry contract line (only 0.1.x exists); package: aipe-magnetics-database>=0.4.1,<0.6
+  - {id: aipe.core, version: 0.2.x, optional: false}  # package aipe-core>=0.2.2,<0.3
 compatibility: {core: 0.2.x, engineering_state: 0.1.x, integration: native}  # Core 0.2 is used; the states written are still Engineering State 0.1.0
 tools:
   - id: python
@@ -146,9 +146,9 @@ validation:
     - tests/integrations/test_core_roundtrip.py
     - tests/plugins/test_packaging.py
     # written by the release step (aipe-magnetics verify --update-bundled) together with its Markdown twin
-    - docs/verification-report-v0.7.0.md
-    - src/aipe_magnetics_design/verification/evidence/v0.7.0.json
-    - docs/release-verification-v0.7.0.md
+    - docs/verification-report-v0.8.0.md
+    - src/aipe_magnetics_design/verification/evidence/v0.8.0.json
+    - docs/release-verification-v0.8.0.md
     - .github/workflows/ci.yml
     - tests/test_database_integration.py
   limitations:
@@ -176,7 +176,7 @@ documentation:
   - LICENSING.md
 extensions:
   aipe.magnetics:
-    package: aipe-magnetics-design 0.7.0
+    package: aipe-magnetics-design 0.8.0
     python: ">=3.10"
     runtime_requirements:
       required: [aipe-magnetics-database, aipe-core, numpy, scipy, pydantic, jsonschema]
@@ -200,7 +200,7 @@ extensions:
       aipe.magnetics.design_transformer_from_waveforms: {family: engineering, maturity: prototype, notes: "no verification level claimed: pytest-covered with generated waveforms (synthesised SPS, JSON and an HDF5 file in the converter layout); the test on the executed ngspice file needs that file and is skipped without it but no evidence record in the bundled registry yet, so results report the sizing as unverified while the iGSE loss model keeps its own status"}
       aipe.magnetics.design_magnetic_slot: {family: engineering, maturity: prototype, verification: L1, notes: "L1 is software correctness only (the slot entry equals the direct transformer design, quantities of the stress record cannot be overridden, invalid input is rejected). One entry that dispatches on the slot of an AIPE-Core Component Stress record: two windings run the waveform-informed transformer design; one winding runs a gapped ferrite inductor on an E or ETD pair or a ring-core powder inductor, as the request names. No loss, temperature or gap figure of the inductor designs has been compared with an independent reference; the gapped design takes turns and ranking from a 2-D field solution that is an order of magnitude; the manufacturer loss fits used for powder cores are not confirmed against a manufacturer document"}
       aipe.magnetics.measurement_requests: {family: engineering, maturity: prototype, notes: "no verification level claimed: deterministic catalogue coverage assessment covered by pytest; no physical claim"}
-    verification_evidence: [src/aipe_magnetics_design/verification/evidence/v0.7.0.json]
+    verification_evidence: [src/aipe_magnetics_design/verification/evidence/v0.8.0.json]
     optional_integrations:
       - {id: aipe.core, kind: schema-roundtrip, status: tested, notes: "Executable export/import adapter; states are validated by the installed aipe-core package (Engineering State 0.1.0 is written)."}
       - {id: aipe.registry, kind: manifest-validation, status: tested-in-ci, notes: "aipe.yaml is validated by AIPE-Registry's own validator in CI; no copy of the Registry schema is kept here."}

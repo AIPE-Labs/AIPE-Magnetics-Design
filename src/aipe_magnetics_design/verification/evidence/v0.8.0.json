@@ -42,7 +42,7 @@
         "reference": "Example lamination values for the classical eddy-current coefficient: conductivity sigma = 2.0e6 S/m (resistivity 50 uOhm*cm, representative of ~3 % Si-Fe electrical steel) and thickness d = 0.35 mm (a standard lamination gauge). Illustrative example values, not a specific product datasheet."
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.bertotti",
@@ -81,7 +81,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.bertotti",
@@ -120,7 +120,7 @@
         "note": "synthetic coefficients; scaling laws only"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.data.catalog",
@@ -139,7 +139,7 @@
         "bundled catalogue consistent (3 synthetic, 22 real records); per-record evidence invariants hold and look-ups behave"
       ],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.data.hdf5",
@@ -159,7 +159,7 @@
         "round trip, checksums, array-content tamper detection, determinism, describe() reproduction and overflow rejection verified"
       ],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.data.import",
@@ -176,7 +176,7 @@
         "digests, SI conversion with originals, non-overwrite, provenance protection and full-layer validation verified"
       ],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.data.schema",
@@ -194,7 +194,7 @@
         "no repository checkout detected: mirror comparison not applicable (packaged files compared to a fresh export only)"
       ],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.data.schema",
@@ -209,16 +209,16 @@
         "documents": 21,
         "generator_versions": {
           "jsonschema": "4.26.0",
-          "pydantic": "2.13.5"
+          "pydantic": "2.14.4"
         },
         "kinds_bound": 19,
         "problems": 0
       },
       "notes": [
-        "21 schema documents checked; 31 shared definitions; generated with pydantic 2.13.5, jsonschema 4.26.0"
+        "21 schema documents checked; 31 shared definitions; generated with pydantic 2.14.4, jsonschema 4.26.0"
       ],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.data.units",
@@ -244,7 +244,7 @@
         "url": "https://www.bipm.org/en/publications/si-brochure"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.data.migration",
@@ -263,7 +263,7 @@
         "11 v0.1 records migrated and validated"
       ],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.datadriven.lstm",
@@ -289,7 +289,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.integration.magnethub",
@@ -315,7 +315,7 @@
         "magnethub is not installed; the real inference path is covered only by the external pytest test"
       ],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.datadriven",
@@ -337,7 +337,7 @@
         "torch is not installed in this environment; the equivalence path was not executed here"
       ],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.datadriven.neural-ode",
@@ -358,7 +358,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.datadriven",
@@ -409,7 +409,7 @@
         "note": "training grid of the SYNTHETIC reference surrogate"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.datadriven.reference-steinmetz-ann",
@@ -450,7 +450,7 @@
         "note": "training grid of the SYNTHETIC reference surrogate"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.datadriven.reference-steinmetz-ann",
@@ -493,7 +493,7 @@
         "note": "training grid of the SYNTHETIC reference surrogate"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.datadriven",
@@ -512,7 +512,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.ode_framework",
@@ -532,7 +532,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.ode_framework",
@@ -556,7 +556,7 @@
         "the excitation drives the inductor well into saturation (peak current > 0.3 I_sat) so the nonlinear term matters in the balance"
       ],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.ode_framework",
@@ -607,7 +607,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.ode_framework",
@@ -628,7 +628,7 @@
         "closed forms: i = V/R + (i0 - V/R) e^{-t/tau}; sinusoid via |Z| = sqrt(R^2 + (wL)^2), theta = atan2(wL, R) (models/dynamic/examples.py docstring)"
       ],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.ode_framework",
@@ -662,7 +662,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.ode_framework",
@@ -713,7 +713,7 @@
         "max_step caps the step but does not disable the error controller; tolerances were chosen so that every step equals max_step (n_steps = span / max_step + 1 for the automatic first step)."
       ],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.design_transformer",
@@ -728,7 +728,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.engineering.winding",
@@ -751,7 +751,7 @@
         "reference": "A. Reatti, M.K. Kazimierczuk, 'Comparison of various methods for calculating the AC resistance of inductors', IEEE Trans. Magn. 38(3), 2002, pp. 1512-1518 (exponential form of Dowell's equation)"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.engineering.formulas",
@@ -767,7 +767,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.engineering.formulas",
@@ -783,7 +783,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.design_inductor",
@@ -829,7 +829,7 @@
         }
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.design_transformer",
@@ -845,7 +845,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.validate_design",
@@ -888,7 +888,7 @@
         }
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.design_transformer",
@@ -939,7 +939,7 @@
         }
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.design_transformer",
@@ -981,7 +981,7 @@
         }
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.design_gapped_ferrite_inductor",
@@ -994,7 +994,7 @@
       "metrics": {},
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.igse",
@@ -1028,7 +1028,7 @@
         "url": "https://doi.org/10.1109/CIPE.2002.1196712"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.igse",
@@ -1079,7 +1079,7 @@
         "url": "https://doi.org/10.1109/CIPE.2002.1196712"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.igse",
@@ -1140,7 +1140,7 @@
         "note": "sinusoid sampled with 64-4096 points per period at (1 kHz, 1 mT), (100 kHz, 0.1 T) and (1 MHz, 0.3 T); the relative error of the sampled path is scale invariant in f and Bpk (the check verifies this), so the convergence evidence applies across the declared range; synthetic parameters"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.igse",
@@ -1197,7 +1197,7 @@
         "url": "https://doi.org/10.1109/CIPE.2002.1196712"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.igse",
@@ -1248,7 +1248,7 @@
         "url": "https://doi.org/10.1109/CIPE.2002.1196712"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.integration.aipe-core",
@@ -1279,10 +1279,10 @@
         "note": "Validation is performed by the installed aipe-core package; this repository holds no copy of a Core schema.",
         "reference": "AIPE-Core: versioned SI Engineering State schemas, evidence conventions and contract validator (package aipe-core)",
         "url": "https://github.com/AIPE-Labs/AIPE-Core",
-        "version": "0.2.2"
+        "version": "0.2.3"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.integration.aipe-core",
@@ -1317,10 +1317,10 @@
         "note": "Validation is performed by the installed aipe-core package; this repository holds no copy of a Core schema.",
         "reference": "AIPE-Core: versioned SI Engineering State schemas, evidence conventions and contract validator (package aipe-core)",
         "url": "https://github.com/AIPE-Labs/AIPE-Core",
-        "version": "0.2.2"
+        "version": "0.2.3"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.jiles_atherton",
@@ -1397,7 +1397,7 @@
         "note": "illustrative parameter set ja.illustrative-demo (not a material); H peak up to 10 kA/m; rate independent, frequency immaterial"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.jiles_atherton",
@@ -1423,7 +1423,7 @@
         "note": "illustrative parameter set ja.illustrative-demo (not a material); H peak up to 10 kA/m; rate independent, frequency immaterial"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.jiles_atherton",
@@ -1466,7 +1466,7 @@
         "note": "illustrative parameter set ja.illustrative-demo (not a material); H peak up to 10 kA/m; rate independent, frequency immaterial"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.jiles_atherton",
@@ -1494,7 +1494,7 @@
         "note": "illustrative parameter set ja.illustrative-demo (not a material); H peak up to 10 kA/m; rate independent, frequency immaterial; monotone ramp 0 -> 0.1 A/m"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.jiles_atherton",
@@ -1558,7 +1558,7 @@
         "note": "illustrative parameter set ja.illustrative-demo (not a material); H peak up to 10 kA/m; rate independent, frequency immaterial; small-signal minor loops 10-100 A/m"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.jiles_atherton",
@@ -1599,7 +1599,7 @@
         "note": "illustrative parameter set ja.illustrative-demo (not a material); H peak up to 10 kA/m; rate independent, frequency immaterial"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.jiles_atherton",
@@ -1628,7 +1628,7 @@
         "note": "illustrative parameter set ja.illustrative-demo (not a material); H peak up to 10 kA/m; rate independent, frequency immaterial; zero amplitude"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.design_ring_core_inductor",
@@ -1641,7 +1641,7 @@
       "metrics": {},
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.design_magnetic_slot",
@@ -1659,7 +1659,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.design_magnetic_slot",
@@ -1674,7 +1674,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.data.sources",
@@ -1692,7 +1692,7 @@
         "download opt-in, digest verification, manifest, cache hits and tamper detection verified offline"
       ],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.data.sources",
@@ -1710,7 +1710,7 @@
         "4 descriptors valid and consistent with the audit"
       ],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.data.sources",
@@ -1729,7 +1729,7 @@
         "licence policy table enforced; MagNet Challenge 2 downloads refused with the manual path"
       ],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.data.sources",
@@ -1746,7 +1746,7 @@
         "explicit unit mappings enforced; overrides and confirmations recorded; originals retained"
       ],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.steinmetz",
@@ -1762,7 +1762,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.steinmetz",
@@ -1778,7 +1778,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.steinmetz",
@@ -1812,7 +1812,7 @@
         "note": "synthetic parameters, material-agnostic; alpha in [1.0, 2.5], beta in [2.0, 3.0]"
       },
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.steinmetz",
@@ -1827,7 +1827,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     },
     {
       "capability": "aipe.magnetics.model.waveforms",
@@ -1845,7 +1845,7 @@
       },
       "notes": [],
       "status": "pass",
-      "tool_version": "0.7.0"
+      "tool_version": "0.8.0"
     }
   ],
   "report_schema": "aipe.magnetics.verification-report/0.2",
@@ -2046,5 +2046,5 @@
       "records": 1
     }
   },
-  "tool_version": "0.7.0"
+  "tool_version": "0.8.0"
 }

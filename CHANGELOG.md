@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.8.0 — 2026-12-10
+
+### Added
+
+- RM cores: effective parameters from dimensions for all 45 RM shapes of the Database (computed, not designed: no
+  winding layout), after the OpenMagnetics MKF implementation of IEC 60205, with the four slot types and the
+  optional centre hole. **Needs `aipe-magnetics-database` 0.5.0 or later**, which serves the slot type of a shape
+  (`family_subtype`). With an older Database, or for a record that gives no slot type, an RM core is refused with
+  the reason and the record that answered; the type is never inferred, and no other record of the same name is
+  used in its place.
+- RM accuracy, per kind, in `derivation["accuracy"]` (`by_kind`, `outliers`, `not_compared`). Compared with sixteen
+  Ferroxcube product sheets (read by an AIPE agent session on 2026-12-09, awaiting owner review, validation only):
+  eight without centre hole, four low profile, four with centre hole. Minimum area within 1.7 % on all sixteen;
+  length and area within 2.5 % on ten. **Outliers, cause not found, nothing tuned:** RM7/I effective length 6.1 %
+  high; RM6S/I, RM5/I and RM14/I effective area 5.2 %, 4.4 % and 4.3 % low; RM5 with centre hole area 3.4 % low;
+  RM4 with centre hole length 3.5 % low. Not compared: slot type 4, and a centre hole at RM 10 and larger.
+
+### Changed
+
+- `aipe-magnetics-design verify --check-bundled` without `--output` writes no files. Every `verify` run says on its
+  first line whether and where it writes. With `--output DIR`, or without `--check-bundled`, the two report files
+  are written as before (default directory `reports/verification`).
+- Manifest `quickstart`: `git` added to `requires` (the install line installs from a git tag); the documentation
+  entry points link to the files of the release tag, not to the main branch. A release test checks both.
+- Supported ranges: `aipe-magnetics-database>=0.4.1,<0.6` (before: `>=0.4.0,<0.5`) and `aipe-core>=0.2.2,<0.3`
+  (before: `>=0.2.1`). The lower bounds are now the oldest versions PyPI offers; 0.4.0 and 0.2.1 were never
+  published there, so the old bounds named versions nobody could install or test. Tested at 0.4.1 with 0.2.2, at
+  0.4.2 and at 0.5.0 with 0.2.3: with a Database before 0.5.0 everything except RM is unchanged and RM is refused
+  as described; PM results are identical at 0.4.2 and 0.5.0 (the angle, 120 degrees for PM 50/39, 62/49 and 74/59 and 90 degrees for PM 87/70 and 114/93, was
+  and is read as an angle), so no released number changes.
+- CI installs `aipe-core` 0.2.3 and `aipe-magnetics-database` 0.5.0 and validates the manifest with AIPE-Registry
+  v0.3.2 (before: 0.2.2, 0.4.1, v0.3.1).
+- CI: new job `test at the lowest supported AIPE versions` in `ci.yml` (Linux, one Python version): the test suite
+  and the verification suite with `aipe-magnetics-database` 0.4.1 and `aipe-core` 0.2.2. It is part of the workflow
+  that decides merges and triggers the release, so a change that breaks the lower end of the supported range can
+  no longer be merged unnoticed. A release test checks that the job's pins are the lower bounds of `pyproject.toml`.
+
 ## 0.7.0 — 2026-12-08
 
 ### Added

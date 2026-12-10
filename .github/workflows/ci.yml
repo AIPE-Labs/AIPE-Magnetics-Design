@@ -10,11 +10,14 @@ permissions:
 # Every AIPE dependency is pinned, so a run is reproducible: the two packages to exact PyPI versions, the checkouts
 # used by the ecosystem job to the matching tags.
 env:
-  DATABASE_REQUIREMENT: "aipe-magnetics-database==0.4.1"
-  DATABASE_REF: v0.4.1
-  CORE_REQUIREMENT: "aipe-core[validation]==0.2.2"
-  CORE_REF: v0.2.2
-  REGISTRY_REF: v0.3.1
+  DATABASE_REQUIREMENT: "aipe-magnetics-database==0.5.0"
+  DATABASE_REF: v0.5.0
+  CORE_REQUIREMENT: "aipe-core[validation]==0.2.3"
+  CORE_REF: v0.2.3
+  REGISTRY_REF: v0.3.2
+  # the lower ends of the supported ranges in pyproject.toml (the oldest versions PyPI offers); see the job test-lowest
+  DATABASE_LOWEST: "aipe-magnetics-database==0.4.1"
+  CORE_LOWEST: "aipe-core[validation]==0.2.2"
 
 jobs:
   test:
@@ -55,6 +58,30 @@ jobs:
         with:
           name: reports-${{ matrix.os }}-py${{ matrix.python }}
           path: reports/
+
+  test-lowest:
+    name: test at the lowest supported AIPE versions
+    # The supported ranges are a promise to users; this job keeps the lower end of both checked at every change.
+    # With a Database before 0.5.0 an RM core is refused with the reason (tested); everything else must behave the same.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install the lowest supported AIPE-Magnetics-Database and AIPE-Core
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "${{ env.DATABASE_LOWEST }}" "${{ env.CORE_LOWEST }}"
+      - name: Install package with development extras
+        run: python -m pip install -e ".[dev]"
+      - name: The installed versions are the lowest ones
+        run: python -m pip list | grep -i aipe
+      - name: Tests
+        run: python -m pytest -q
+      - name: Verification suite (evidence must match the bundled file)
+        run: python -m aipe_magnetics_design.cli.main verify --check-bundled --require-all
 
   ecosystem:
     name: released AIPE-Registry validator accepts aipe.yaml

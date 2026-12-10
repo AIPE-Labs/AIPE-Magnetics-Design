@@ -234,7 +234,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--format", default="markdown", choices=["markdown", "json"]); p.add_argument("--output", type=Path); p.add_argument("--overwrite", action="store_true")
     p.add_argument("--title", default="AIPE Magnetics engineering report")
 
-    p = sub.add_parser("verify", help="run the verification suite and write reports"); p.add_argument("--output", type=Path, default=Path("reports/verification"))
+    p = sub.add_parser("verify", help="run the verification suite and write reports"); p.add_argument("--output", type=Path, help="directory for the report files (default: reports/verification; with --check-bundled alone: no files)")
     p.add_argument("--capability"); p.add_argument("--check-bundled", action="store_true", help="fail if the bundled evidence differs from this run")
     p.add_argument("--update-bundled", action="store_true", help="rewrite the bundled evidence file from this run (maintainers)")
     p.add_argument("--require-all", action="store_true", help="fail when a check was not run for want of an optional package (CI, releases)")
@@ -502,7 +502,9 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         return 0
     if args.command == "verify":
         from aipe_magnetics_design.verification import release as rel
-        return rel.main_cli(output=args.output, capability=args.capability, check_bundled=args.check_bundled, update_bundled=args.update_bundled,
+        # a self-test (--check-bundled without --output) compares and writes nothing; every other run writes its reports
+        output = args.output if args.output is not None else (None if args.check_bundled and not args.update_bundled else Path("reports/verification"))
+        return rel.main_cli(output=output, capability=args.capability, check_bundled=args.check_bundled, update_bundled=args.update_bundled,
                             require_all=args.require_all)
     if args.command == "demo":
         from aipe_magnetics_design.engineering.demo_dab import run_dab_demo

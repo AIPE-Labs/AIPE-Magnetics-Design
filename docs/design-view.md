@@ -186,6 +186,24 @@ What remains unvalidated:
     as derived from PQ drawings; that approximation is taken over. PQ 35/35 is far off. The stored dimensions of
     all three sizes differ from the sheets (overall length by about 1 mm), so the comparison mixes formula error
     with a difference in dimensions. Two shapes lack G and are not computed.
+  - RM (0.8.0): all 45 RM shapes are computed and **not designed**, and only with `aipe-magnetics-database` 0.5.0 or
+    later, which serves the slot type of a shape (`family_subtype`, MAS types 1 to 4: 5, 6, 31 and 3 shapes). The
+    back-plate section depends on that type; with an older Database, or for a record that gives none, an RM core
+    is refused with the reason and the record that answered. The type is never inferred from a name, a dimension or
+    a drawing. Compared with sixteen Ferroxcube sheets read on 2026-12-09 (**awaiting owner review**), slot type as
+    the Database gives it (thirteen type 3, RM6S and RM6S/I type 1, RM7/I type 2):
+
+    | Kind | Reference cores | le | Ae | Ve | Minimum area |
+    | --- | --- | --- | --- | --- | --- |
+    | no centre hole | RM4/I, 5/I, 6S/I, 7/I, 8/I, 10/I, 12/I, 14/I | -3.4 % to **+6.1 %** | **-5.2 %** to +2.3 % | -7.5 % to +7.6 % | -1.7 % to +1.0 % |
+    | low profile | RM8/ILP, 10/ILP, 12/ILP, 14/ILP | -1.6 % to +0.1 % | -0.1 % to +1.0 % | -1.2 % to 0.0 % | -1.0 % to +1.0 % |
+    | centre hole | RM4, 5, 6S, 8 | -3.5 % to +0.6 % | -3.4 % to 0.0 % | -4.7 % to -0.1 % | -0.7 % to +0.3 % |
+
+    Ten of sixteen points are within 2.5 % in both length and area. **Outliers, cause not found, nothing tuned:**
+    RM7/I length +6.1 %; RM6S/I, RM5/I and RM14/I area -5.2 %, -4.4 % and -4.3 %; RM5 with hole area -3.4 %; RM4 with
+    hole length -3.5 %. Not compared: slot type 4 (three shapes, no reference point) and a centre hole at RM 10 and
+    larger (no sheet found). The slot width G is stored as a minimum only and used at that bound. Sheets compared with
+    a shape of another name: RM6S/I with "RM 6/I", RM6S with "RM 6-S", RM12/I with "RM 12" (no "RM 12/I" record).
   - A deviation here compares the formula at the Database's dimensions with one manufacturer's sheet; where the
     two disagree on a dimension the point says less about the formula. The differences found are listed in
     `reference_points.DIMENSION_DIFFERENCES` for the Database.

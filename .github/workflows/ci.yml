@@ -77,7 +77,9 @@ jobs:
       - name: Install package with development extras
         run: python -m pip install -e ".[dev]"
       - name: The installed versions are the lowest ones
-        run: python -m pip list | grep -i aipe
+        run: |
+          set -o pipefail
+          python -m pip list | grep -i aipe
       - name: Tests
         run: python -m pytest -q
       - name: Verification suite (evidence must match the bundled file)
@@ -100,7 +102,9 @@ jobs:
       - run: python -m pip install "${{ env.DATABASE_REQUIREMENT }}" "${{ env.CORE_REQUIREMENT }}"
       - run: python -m pip install -e ".[dev]"
       - name: External test against the released Registry validator (must run, not skip)
+        # pipefail: without it the step takes the exit status of tee, so a failed test could not fail the step
         run: |
+          set -o pipefail
           python -m pytest -q -m external tests/release -rs | tee external.log
           ! grep -q "SKIPPED" external.log
         env:

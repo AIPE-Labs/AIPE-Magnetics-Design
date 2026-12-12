@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- CI: the step that runs the release test against the released AIPE-Registry validator piped `pytest` into `tee`
+  without `pipefail`. GitHub runs such a step as `bash -e`, so the step took the exit status of `tee`: **from 0.3.0
+  to 0.8.0 this step could not fail on a failed test**, only on a skipped one. The logs of the runs behind v0.7.0
+  and v0.8.0 (merged pull-request heads and tag commits) each show `1 passed`; nothing slipped through there. The
+  step now sets `pipefail`, and a release test fails if any workflow step pipes a command without it or masks a
+  failure with `|| true`.
+
 ## 0.8.0 — 2026-12-10
 
 ### Added
